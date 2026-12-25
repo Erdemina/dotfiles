@@ -28,9 +28,12 @@ def hyprctl(*args):
     return json.loads(subprocess.run(["hyprctl", "-j", *args], capture_output=True, text=True).stdout or "null")
 
 def render():
-    ws = [w for w in (hyprctl("workspaces") or []) if w["id"] > 0]
-    active = (hyprctl("activeworkspace") or {}).get("id")
-    ids = sorted({w["id"] for w in ws} | ({active} if active else set()))
+    # Hyprland 0.57+: special workspace'lerde "id" alanı yok
+    all_ws = hyprctl("workspaces") or []
+    ws = [w for w in all_ws if 0 < w.get("id", 0) <= 20]
+    active_id = (hyprctl("activeworkspace") or {}).get("id")
+    active = (active_id + 1) // 2 if active_id and active_id > 0 else None
+    ids = sorted({(w["id"] + 1) // 2 for w in ws} | ({active} if active else set()))
     parts = []
     for i in ids:
         if i == active:
@@ -38,8 +41,8 @@ def render():
             parts.append(f'<span background="{ACCENT}" background_alpha="15%" foreground="{ACCENT_BRIGHT}" weight="heavy" size="large"> {i} </span>')
         else:
             parts.append(f'<span foreground="{DIM}"> {i} </span>')
+    tip = "Workspace pairs — laptop 2N-1, HDMI 2N; scroll to switch both"
     text = "".join(parts) or " "
-    tip = "Workspaces — scroll to switch, click to open next"
     print(json.dumps({"text": text, "tooltip": tip, "class": "workspaces"}), flush=True)
 
 def main():

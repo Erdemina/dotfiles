@@ -21,7 +21,7 @@ KDE uygulamalarını paylaşır.
 | Compositor | **Hyprland 0.56+** (Lua config, `.conf` artık deprecated) | modüler `hypr/*.lua` |
 | Duvar kağıdı | **KDE ile senkron** | `hypr/scripts/wallpaper.sh` Plasma'nın config'ini okur; Hyprland'de değiştirince Plasma masaüstü + kilit ekranına da yazar |
 | Çubuk | waybar | çalışma alanları, medya, hava, cpu/ram/sıcaklık, ağ, pil, ses, tepsi, güç |
-| Başlatıcı | rofi 2 (yerel Wayland) | Plasma'daki gibi tek `Meta` |
+| Başlatıcı | rofi 2 (yerel Wayland) | `Meta+R` |
 | Terminal | ghostty | Catppuccin Mocha, 78% opacity + blur, Konsole-style tab/split keys |
 | Kilit / boşta | hyprlock + hypridle | kilit ekranı da KDE duvar kağıdını kullanır |
 | Bildirim | mako | |
@@ -59,11 +59,11 @@ CachyOS veya Arch, KDE Plasma 6 kurulu, Wayland. Hyprland ≥ 0.55 (Lua config).
 | Tuş | İşlev |
 |---|---|
 | `Meta+Q` / `Meta+Enter` | terminal |
-| `Meta` (tek) / `Meta+R` | uygulama başlatıcı |
+| `Meta+R` | uygulama başlatıcı |
 | `Meta+E` | Dolphin |
 | `Meta+C` / `Alt+F4` | pencereyi kapat |
-| `Meta+F` | tam ekran · `Meta+PgUp` büyüt · `Meta+PgDn` scratchpad'e küçült |
-| `Meta+1..0` / `Meta+Shift+1..0` | çalışma alanına git / taşı · `Meta+Ctrl+←/→` önceki/sonraki |
+| `Meta+F` | tam ekran · `Meta+PgUp` büyüt · `Meta+PgDn` diğer monitöre gönder (tek monitörde scratchpad) |
+| `Meta+1..0` / `Meta+Shift+1..0` | çalışma alanı çiftine git / taşı (laptop 2N-1, HDMI 2N) · `Meta+Ctrl+←/→` önceki/sonraki |
 | `Meta+←↑↓→` / `+Shift` / `+Ctrl+Shift` | odak / taşı / boyutlandır |
 | `Alt+Tab`, `Meta+Tab` | pencereler arasında gez |
 | `Meta+V` | pano geçmişi · `Meta+Shift+V` yüzen/döşeli |
@@ -92,6 +92,9 @@ kapanmaz. Birim `systemctl suspend` komutunu engellemez.
 ## Ekran düzeni
 
 `Meta+I` → **Displays**: ekranları fareyle sürükleyip üste, alta veya yana yerleştir.
+Üstteki mod listesinden **Genişlet** veya **Yansıt · kaynak: ekran adı** seç.
+Yansıtma, kaynak ekranın görüntüsünü diğer bağlı ekranlarda gösterir.
+**Uygula** seçimi kalıcı kaydeder. **Genişlet** ile ayrı ekran düzenine dön.
 Yakın kenarlar hizalanır; her ekranı seçip desteklediği çözünürlük/Hz modunu ve
 Waybar'ın o ekranda görünüp görünmeyeceğini ayarla; tüm ekranlarda kapatabilirsin.
 **Uygula** konumları ve modları `~/.config/hypr/monitors.lua` içine yazar.

@@ -14,7 +14,9 @@ capture() {   # capture <region|full|window>  -> PNG on stdout
     case "$1" in
         region) geom="$("${SLURP[@]}")" || return 1; grim -g "$geom" - ;;
         full)   grim - ;;
-        window) geom="$(hyprctl activewindow -j | python3 -c 'import json,sys; w=json.load(sys.stdin); print(f"{w[\"at\"][0]},{w[\"at\"][1]} {w[\"size\"][0]}x{w[\"size\"][1]}")')"
+        window) # f-string içinde \" python 3.14'te SyntaxError veriyordu → % biçimlendirme
+                geom="$(hyprctl activewindow -j | python3 -c 'import json,sys; w=json.load(sys.stdin); print("%d,%d %dx%d" % (w["at"][0], w["at"][1], w["size"][0], w["size"][1]))')" || return 1
+                [ -n "$geom" ] || { notify-send -a Screenshot "No active window"; return 1; }
                 grim -g "$geom" - ;;
     esac
 }

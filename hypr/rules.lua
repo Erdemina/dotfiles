@@ -1,5 +1,10 @@
 -- Pencere kuralları: https://wiki.hypr.land/Configuring/Core/Rules/Window-Rules/
 
+-- Meta+N: dahili panelde 2N-1, HDMI ekranında 2N çalışma alanı.
+for group = 1, 10 do
+    hl.workspace_rule({ workspace = tostring(2 * group - 1), monitor = "eDP-1" })
+    hl.workspace_rule({ workspace = tostring(2 * group), monitor = "HDMI-A-1" })
+end
 -- Uygulamaların "maximize" isteklerini yoksay (tiling düzenini bozmasın)
 hl.window_rule({ name = "suppress-maximize", match = { class = ".*" }, suppress_event = "maximize" })
 
@@ -8,6 +13,30 @@ hl.window_rule({
     name  = "fix-xwayland-drags",
     match = { class = "^$", title = "^$", xwayland = true, float = true, fullscreen = false, pin = false },
     no_focus = true,
+})
+
+-- FL Studio (Bottles/Proton, class steam_proton) kuralları.
+-- Wine odağı ve çalışma alanını geri almasın.
+hl.window_rule({
+    name = "fl-studio-no-focus-steal",
+    match = { class = "^steam_proton$" },
+    suppress_event = "activate activatefocus",
+})
+-- Eklenti pencerelerini Wine kendi taşır; Hyprland her konum değişimini canlandırınca görüntü gidip gelir.
+hl.window_rule({
+    name = "fl-studio-no-anim",
+    match = { class = "^steam_proton$" },
+    no_anim = true,
+    no_blur = true,
+    no_shadow = true,
+})
+-- Başlıksız boş yardımcı pencereler (800x800): odak almasın, pencere gezintisine girmesin.
+hl.window_rule({
+    name = "fl-studio-ghost",
+    match = { class = "^steam_proton$", title = "^$" },
+    no_focus = true,
+    no_initial_focus = true,
+    workspace = "special:flghost silent",
 })
 
 -- Sistem araçları: yüzen, ortalanmış

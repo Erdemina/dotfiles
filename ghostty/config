@@ -66,7 +66,8 @@ keybind = alt+left=goto_split:left
 keybind = alt+right=goto_split:right
 keybind = alt+up=goto_split:up
 keybind = alt+down=goto_split:down
-keybind = ctrl+shift+f=toggle_fullscreen
+# Tam ekran sadece Hyprland Meta+F ile (ghostty varsayılanı ctrl+enter kapatıldı)
+keybind = ctrl+enter=unbind
 keybind = ctrl+plus=increase_font_size:1
 keybind = ctrl+minus=decrease_font_size:1
 keybind = ctrl+zero=reset_font_size

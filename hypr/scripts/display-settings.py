@@ -24,9 +24,15 @@ END = "-- Display settings: end"
 MODE = re.compile(r"^\d+x\d+@\d+(?:\.\d+)?Hz$")
 
 
-def monitors():
-    result = subprocess.run(["hyprctl", "monitors", "-j"], capture_output=True, text=True, check=True)
-    return [m for m in json.loads(result.stdout) if not m.get("disabled") and m.get("mirrorOf", "none") == "none"]
+def monitors(include_mirrors=False):
+    result = subprocess.run(["hyprctl", "monitors", "all", "-j"], capture_output=True, text=True, check=True)
+    screens = json.loads(result.stdout)
+    names = {str(m["id"]): m["name"] for m in screens}
+    for screen in screens:
+        source = str(screen.get("mirrorOf", "none"))
+        screen["mirrorOf"] = names.get(source, source)
+    return [m for m in screens if not m.get("disabled") and
+            (include_mirrors or m["mirrorOf"] == "none")]
 
 
 def waybar_outputs(text):
@@ -82,6 +88,8 @@ def sync_workspaces(names):
     old = H.read_text()
     new = workspace_rules(old, fixed_workspaces(names, workspace_preferences()))
     if new == old:
+        # Hotplug can change the active workspace without changing the rules.
+        place_fixed_workspaces(fixed_workspaces(names, workspace_preferences()))
         return
     H.write_text(new)
     try:
@@ -101,7 +109,7 @@ def sync_workspaces(names):
 def place_fixed_workspaces(assignments):
     if not assignments:
         return
-    existing = {w["id"] for w in json.loads(subprocess.run(
+    existing = {w.get("id") for w in json.loads(subprocess.run(
         ["hyprctl", "workspaces", "-j"], capture_output=True, text=True, check=True).stdout)}
     for name, number in assignments.items():
         if number in existing:
@@ -110,6 +118,29 @@ def place_fixed_workspaces(assignments):
                            check=True, capture_output=True, text=True)
         subprocess.run(["hyprctl", "dispatch", f'hl.dsp.focus({{ workspace = {number} }})'],
                        check=True, capture_output=True, text=True)
+    rescue_hidden_windows(assignments)
+
+
+def rescue_hidden_windows(assignments):
+    # keybinds.lua pairs workspaces: eDP-1 odd, HDMI-A-1 even. A sticky screen only ever
+    # shows its fixed workspace, so windows on its other paired workspaces become
+    # unreachable. Move them to the partner workspace on the free screen.
+    names = {m["name"] for m in monitors()}
+    if not {"eDP-1", "HDMI-A-1"} <= names:
+        return
+    shift = {"eDP-1": (1, 1), "HDMI-A-1": (0, -1)}
+    for name, fixed in assignments.items():
+        if name not in shift:
+            continue
+        parity, delta = shift[name]
+        clients = json.loads(subprocess.run(["hyprctl", "clients", "-j"],
+                                            capture_output=True, text=True, check=True).stdout)
+        for c in clients:
+            ws = c.get("workspace", {}).get("id")
+            if isinstance(ws, int) and ws > 0 and ws != fixed and ws % 2 == parity and ws + delta > 0:
+                subprocess.run(["hyprctl", "dispatch",
+                                f'hl.dsp.window.move({{ workspace = {ws + delta}, window = "address:{c["address"]}", follow = false }})'],
+                               check=True, capture_output=True, text=True)
 
 
 def set_waybar_outputs(outputs):
@@ -148,20 +179,32 @@ def sync_waybar():
         restart_waybar(outputs)
 
 
+def safe_sync():
+    # One bad event (e.g. an output vanishing mid-query) must not kill the watcher.
+    try:
+        sync_waybar()
+    except Exception as exc:
+        print(f"Ekran ayarları: {exc}", file=sys.stderr)
+
+
 def watch():
     runtime = Path(os.environ["XDG_RUNTIME_DIR"]) / "hypr" / os.environ["HYPRLAND_INSTANCE_SIGNATURE"] / ".socket2.sock"
     with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as events:
         events.connect(str(runtime))
-        sync_waybar()
+        safe_sync()
         with events.makefile() as stream:
             for line in stream:
-                if line.startswith(("monitoradded>>", "monitoraddedv2>>", "monitorremoved>>", "monitorremovedv2>>")):
-                    sync_waybar()
+                # Hyprland sends v1 and v2 for each hotplug; react once.
+                if line.startswith(("monitoraddedv2>>", "monitorremovedv2>>")):
+                    safe_sync()
 
 
-def save(monitors_list, outputs):
+def save(monitors_list, outputs, mirror_source=None):
     saved = preferences()
-    assignments = {m["name"]: m["workspace"] for m in monitors_list if m["workspace"]}
+    assignments = {m["name"]: m["workspace"] for m in monitors_list
+                   if m["workspace"] and (not mirror_source or m["name"] == mirror_source)}
+    if mirror_source:
+        outputs = [name for name in outputs if name == mirror_source]
     if len(set(assignments.values())) != len(assignments):
         raise ValueError("Aynı çalışma alanı iki ekrana sabitlenemez.")
     old_h, old_w = H.read_text(), W.read_text()
@@ -171,7 +214,8 @@ def save(monitors_list, outputs):
         mode = m["chosen_mode"].removesuffix("Hz")
         x, y = m["x"], m["y"]
         scale = m["scale"]
-        lines.append(f'hl.monitor({{ output = {json.dumps(name)}, mode = {json.dumps(mode)}, position = "{x}x{y}", scale = {scale:g} }})')
+        mirror = mirror_source if mirror_source and name != mirror_source else ""
+        lines.append(f'hl.monitor({{ output = {json.dumps(name)}, mode = {json.dumps(mode)}, position = "{x}x{y}", scale = {scale:g}, mirror = {json.dumps(mirror)} }})')
     lines.append(END)
     block = "\n".join(lines)
     if START in old_h and END in old_h:
@@ -179,8 +223,8 @@ def save(monitors_list, outputs):
     else:
         new_h = old_h.rstrip() + "\n\n" + block + "\n"
     new_h = workspace_rules(new_h, assignments)
-    match, _ = waybar_outputs(old_w)
     field = '    "output": ' + json.dumps(outputs, ensure_ascii=False) + ','
+    match, _ = waybar_outputs(old_w)
     if match:
         new_w = old_w[:match.start()] + field + old_w[match.end():]
     else:
@@ -221,8 +265,8 @@ def save(monitors_list, outputs):
         raise
     if assignments:
         place_fixed_workspaces(assignments)
-    if new_w != old_w:
-        restart_waybar(outputs)
+    # Always restart: a running Waybar may still use an older config.
+    restart_waybar(outputs)
 
 
 class Editor(Gtk.Window):
@@ -236,6 +280,13 @@ class Editor(Gtk.Window):
         root = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10, margin=14)
         self.add(root)
         root.pack_start(Gtk.Label(label="Ekranları sürükleyip yerleştirin; her ekran için Hz, Waybar ve çalışma alanı seçin.", xalign=0), False, False, 0)
+        self.layout = Gtk.ComboBoxText()
+        self.layout.append("", "Genişlet")
+        for screen in screens:
+            self.layout.append(screen["name"], "Yansıt · kaynak: " + screen["name"])
+        source = next((m.get("mirrorOf") for m in screens if m.get("mirrorOf", "none") != "none"), "")
+        self.layout.set_active_id(source or "")
+        root.pack_start(self.layout, False, False, 0)
         self.canvas = Gtk.DrawingArea()
         self.canvas.set_size_request(880, 410)
         self.canvas.add_events(Gdk.EventMask.BUTTON_PRESS_MASK | Gdk.EventMask.BUTTON_RELEASE_MASK | Gdk.EventMask.POINTER_MOTION_MASK)
@@ -341,9 +392,16 @@ class Editor(Gtk.Window):
                 m["workspace"] = None
             elif not m["workspace"]:
                 # Hyprland requires a workspace per monitor; keep its number internal.
-                active = m["activeWorkspace"]["id"]
-                m["workspace"] = active if active > 0 else max(
-                    (s["activeWorkspace"]["id"] for s in self.screens if s["activeWorkspace"]["id"] > 0), default=0) + 1
+                # Mirrored or just-plugged outputs report activeWorkspace without "id".
+                # keybinds.lua pairs eDP-1 with odd and HDMI-A-1 with even numbers.
+                ids = [s.get("activeWorkspace", {}).get("id") or 0 for s in self.screens]
+                active = m.get("activeWorkspace", {}).get("id") or 0
+                parity = {"eDP-1": 1, "HDMI-A-1": 0}.get(m["name"])
+                if active <= 0 or (parity is not None and active % 2 != parity):
+                    active = max(ids + [0]) + 1
+                    if parity is not None and active % 2 != parity:
+                        active += 1
+                m["workspace"] = active
             self.canvas.queue_draw()
 
     def press(self, _widget, event):
@@ -392,7 +450,7 @@ class Editor(Gtk.Window):
     def apply(self, _button):
         outputs = [m["name"] for m in self.screens if m["bar"]]
         try:
-            save(self.screens, outputs)
+            save(self.screens, outputs, self.layout.get_active_id() or None)
         except Exception as exc:
             self.error(str(exc))
             return
@@ -408,7 +466,7 @@ class Editor(Gtk.Window):
 
 def main():
     try:
-        screens = monitors()
+        screens = monitors(include_mirrors=True)
         if not screens:
             raise RuntimeError("Bağlı ekran bulunamadı")
         saved = preferences()

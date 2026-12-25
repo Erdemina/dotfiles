@@ -24,3 +24,10 @@ hl.config({
 hl.gesture({ fingers = 3, direction = "horizontal", action = "workspace" })
 hl.gesture({ fingers = 3, direction = "up",   action = "fullscreen" })
 hl.gesture({ fingers = 3, direction = "down", action = "close" })
+
+hl.device({ name = "elan06e8:00-04f3:332e-touchpad", enabled = true })  -- touchpad.sh
+
+-- UScreen tableti: dokunma ve kalem tabletin kendi ekranına gitsin
+-- (uscreen bunu `hyprctl keyword` ile dener; Lua yapılandırmasında o komut çalışmaz)
+hl.device({ name = "uscreen-touch", output = "DVI-I-1" })
+hl.device({ name = "uscreen-pen",   output = "DVI-I-1" })

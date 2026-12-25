@@ -21,7 +21,7 @@ theme and the KDE apps you already use.
 | Compositor | **Hyprland 0.56+** (Lua config, `.conf` is deprecated) | modular `hypr/*.lua` |
 | Wallpaper | **synced with KDE** | `hypr/scripts/wallpaper.sh` reads Plasma's config; changing it in Hyprland writes back to Plasma desktop + lock screen |
 | Bar | waybar | workspaces, media, weather, cpu/mem/temp, net, battery, audio, tray, power |
-| Launcher | rofi 2 (native Wayland) | single `Meta` press, like Plasma |
+| Launcher | rofi 2 (native Wayland) | `Meta+R` |
 | Terminal | ghostty | Catppuccin Mocha, 78% opacity + blur, Konsole-style tab/split keys |
 | Lock / idle | hyprlock + hypridle | lock screen uses the KDE wallpaper too |
 | Notifications | mako | |
@@ -59,11 +59,11 @@ Priority: custom shortcuts from my KDE setup → KDE defaults → old dotfiles.
 | Keys | Action |
 |---|---|
 | `Meta+Q` / `Meta+Enter` | terminal |
-| `Meta` (tap) / `Meta+R` | app launcher |
+| `Meta+R` | app launcher |
 | `Meta+E` | Dolphin |
 | `Meta+C` / `Alt+F4` | close window |
-| `Meta+F` | fullscreen · `Meta+PgUp` maximize · `Meta+PgDn` minimize to scratchpad |
-| `Meta+1..0` / `Meta+Shift+1..0` | go to / move to workspace · `Meta+Ctrl+←/→` prev/next |
+| `Meta+F` | fullscreen · `Meta+PgUp` maximize · `Meta+PgDn` send to the other monitor (scratchpad if there is only one) |
+| `Meta+1..0` / `Meta+Shift+1..0` | go to / move to workspace pair (laptop 2N-1, HDMI 2N) · `Meta+Ctrl+←/→` prev/next |
 | `Meta+←↑↓→` / `+Shift` / `+Ctrl+Shift` | focus / move / resize |
 | `Alt+Tab`, `Meta+Tab` | cycle windows |
 | `Meta+V` | clipboard history · `Meta+Shift+V` toggle floating |

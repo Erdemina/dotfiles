@@ -10,7 +10,8 @@ hl.on("hyprland.start", function()
     hl.exec_cmd("mako")
     hl.exec_cmd("hypridle")
     hl.exec_cmd("/usr/lib/polkit-kde-authentication-agent-1")  -- KDE'nin yetki penceresi
-    hl.exec_cmd("kwalletd6")   -- KWallet: Chromium/Helium çerez-parola şifresi (PAM ile otomatik açılır)
+    hl.exec_cmd("/usr/lib/pam_kwallet_init") -- Giriş parolasını şifreli kasaya aktar
+    hl.exec_cmd("kwalletd6")                 -- Eski KWallet arayüzünü kullanan uygulamalar
     hl.exec_cmd("nm-applet --indicator")
     hl.exec_cmd("blueman-applet")
     hl.exec_cmd("kdeconnect-indicator")

@@ -6,7 +6,7 @@
     "layer": "top",
 
     "position": "top",
-    "output": ["eDP-1"],
+    "output": ["eDP-1", "DVI-I-1"],
 
     //"height": 20,
 
@@ -233,6 +233,7 @@
 
     "custom/workspaces": {
         "exec": "~/.config/hypr/scripts/workspaces.py",
+        "restart-interval": 1, // betik ölürse waybar yeniden başlatır
         "return-type": "json",
         "format": "{}",
         "tooltip": true,
