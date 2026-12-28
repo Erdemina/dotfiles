@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # ~/.config'deki güncel ayarları dotfiles reposuna kopyalar, commit'ler, mümkünse push'lar.
 set -u
-REPO="${DOTFILES:-$HOME/dev_space/dotfiles}"
+REPO="${DOTFILES:-$HOME/dev_space/projects/dotfiles}"
 C="$HOME/.config"
 [ -d "$REPO/.git" ] || { echo "repo yok: $REPO"; exit 1; }
 
