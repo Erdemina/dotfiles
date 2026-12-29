@@ -62,7 +62,8 @@ import weather  # noqa: E402
 
 BG = (0x1e, 0x1e, 0x1e)            # style.css'teki balon rengi ile aynı olmalı
 PAD, RADIUS, FLARE, NECK = 16, 18, 8, 8
-WHOLE = ("levels", "system", "power")       # bölümler ortak panel açar: panel balonun tamamından uzar
+# Aynı paneli açan bölümler: panel, balonun soldan bu kadar bölümünün altından uzar (99 = hepsi)
+SHARED = {"levels": 99, "system": 99, "power": 2}
 OPEN_MS, CLOSE_MS = 300, 180
 NOWHERE = cairo.Region(cairo.RectangleInt(0, 0, 1, 1))     # tıklama almaz; GTK boş bölgeyi "her yer" sayar
 CSS = """
@@ -205,12 +206,12 @@ def clear(box):
         w.destroy()
 
 
-def find_pill(monitor, bar, cursor_x):
+def find_pill(monitor, bar, cursor_x, shared=0):
     """İmlecin altındaki bölüm ve balonu: (bölüm sol, sağ, üst, alt, balon sol, sağ), ekrana göre."""
     ppm = subprocess.run(["grim", "-s", "1", "-t", "ppm", "-g", "%d,%d %dx%d" % (bar["x"], bar["y"], bar["w"], bar["h"]), "-"],
                          capture_output=True, timeout=2).stdout
     ox, oy = bar["x"] - monitor["x"], bar["y"] - monitor["y"]
-    found = pill_in(ppm, int(cursor_x - bar["x"]))
+    found = pill_in(ppm, int(cursor_x - bar["x"]), shared)
     if not found:
         x = cursor_x - monitor["x"]
         return x - 50, x + 50, oy + 6, oy + bar["h"] - 6, x - 50, x + 50
@@ -218,7 +219,7 @@ def find_pill(monitor, bar, cursor_x):
     return ox + l, ox + r, oy + t, oy + b, ox + pl, ox + pr
 
 
-def pill_in(ppm, x):
+def pill_in(ppm, x, shared=0):
     import numpy as np
     m = re.match(rb"P6\s+(\d+)\s+(\d+)\s+255\s", ppm)
     if not m:
@@ -248,8 +249,12 @@ def pill_in(ppm, x):
     # Gruptaki ayırıcı çizgiler (style.css: #333333) bölümleri verir
     inside = img[top + 3:h - top - 3]
     lines = np.flatnonzero((np.abs(inside - 0x33).max(axis=2) <= 3).mean(axis=0) > 0.9)
-    before, after = lines[(lines > l) & (lines <= x)], lines[(lines > x) & (lines < r)]
-    return (int(before[-1]) if len(before) else l, int(after[0]) if len(after) else right, top, h - top, l, right)
+    edges = [l, *(int(i) for i in lines if l < i < r), right]
+    if shared:
+        left, end = l, edges[min(shared, len(edges) - 1)]
+    else:
+        left, end = max(e for e in edges if e <= x), min(e for e in edges if e > x)
+    return left, end, top, h - top, l, right
 
 
 # ── sayfalar ─────────────────────────────────────────────────────────────
@@ -1115,9 +1120,7 @@ class Panel(Gtk.Window):
         if not bars:
             return
         bar = bars[0]
-        self.pill = find_pill(mon, bar, cursor["x"])
-        if name in WHOLE:
-            self.pill = (*self.pill[4:], *self.pill[2:])
+        self.pill = find_pill(mon, bar, cursor["x"], SHARED.get(name, 0))
         moving = self.name_open is not None and self.monitor == mon["name"]
         if not moving:
             self.hide()

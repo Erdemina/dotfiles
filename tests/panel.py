@@ -28,6 +28,7 @@ def check():
     ppm = b"P6\n400 36\n255\n" + img.tobytes()
     assert panel.pill_in(ppm, 150) == (127, 200, 6, 30, 127, 300), panel.pill_in(ppm, 150)
     assert panel.pill_in(ppm, 250) == (200, 300, 6, 30, 127, 300), panel.pill_in(ppm, 250)
+    assert panel.pill_in(ppm, 250, 1)[:2] == (127, 200) and panel.pill_in(ppm, 150, 99)[:2] == (127, 300)
     assert panel.pill_in(ppm, 60) == (20, 120, 6, 30, 20, 120)
     assert panel.pill_in(ppm, 390) is None
     assert panel.fields(r"*:77:WPA2 WPA3:2412 MHz:Ev\: 2\\a") == ["*", "77", "WPA2 WPA3", "2412 MHz", "Ev: 2\\a"], panel.fields(r"*:77:WPA2 WPA3:2412 MHz:Ev\: 2\\a")
