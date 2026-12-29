@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Waybar'ın altından uzayan paneller: balonun tıklanan bölümü aşağı doğru büyür.
 
-  panel.py toggle calendar|weather|levels|system|network|power    aç / kapat (süreç yoksa başlatır)
+  panel.py toggle media|calendar|weather|levels|system|network|power    aç / kapat (süreç yoksa başlatır)
   panel.py daemon                                         arka plan süreci
 
 Kapatma: Esc, dışarı tıklama ya da aynı modüle yeniden tıklama. Başka modüle tıklayınca panel oraya kayar.
@@ -12,7 +12,7 @@ import socket
 import sys
 
 SOCK = os.path.join(os.environ.get("XDG_RUNTIME_DIR", "/tmp"), "waybar-panel.sock")
-NAMES = ("calendar", "weather", "levels", "system", "network", "power")
+NAMES = ("media", "calendar", "weather", "levels", "system", "network", "power")
 
 
 def client(name):
@@ -41,12 +41,14 @@ if __name__ == "__main__":
 import calendar  # noqa: E402
 import datetime  # noqa: E402
 import glob  # noqa: E402
+import hashlib  # noqa: E402
 import json  # noqa: E402
 import locale  # noqa: E402
 import math  # noqa: E402
 import re  # noqa: E402
 import subprocess  # noqa: E402
 import threading  # noqa: E402
+import urllib.request  # noqa: E402
 from collections import deque  # noqa: E402
 
 import cairo  # noqa: E402
@@ -54,7 +56,9 @@ import gi  # noqa: E402
 gi.require_version("Gtk", "3.0")
 gi.require_version("Gdk", "3.0")
 gi.require_version("GtkLayerShell", "0.1")
-from gi.repository import Gdk, GLib, Gtk, GtkLayerShell, Pango  # noqa: E402
+gi.require_version("PangoCairo", "1.0")
+gi.require_version("Playerctl", "2.0")
+from gi.repository import Gdk, GdkPixbuf, GLib, Gtk, GtkLayerShell, Pango, PangoCairo, Playerctl  # noqa: E402
 
 locale.setlocale(locale.LC_TIME, "C")          # çubuktaki saat gibi İngilizce ay ve gün adları
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
@@ -97,6 +101,12 @@ scale trough { background: #353535; border: none; border-radius: 6px; min-height
 scale highlight { background: linear-gradient(90deg, #%(c1)s, #%(c2)s); border: none; border-radius: 6px; }
 scale slider { background: #ffffff; border: none; border-radius: 9px; min-width: 14px; min-height: 14px; margin: -4px; }
 scale.muted highlight { background: #5a5d6b; }
+button.icon * { font-size: 16px; }
+button.round.icon * { font-size: 19px; }
+button.round { border-radius: 20px; padding: 7px 11px; }
+button.play { background: #%(c1)s; padding: 9px 15px; }
+button.play:hover { background: #%(c2)s; }
+button.play * { color: #11111b; font-size: 18px; }
 separator { background: #333333; min-height: 1px; }
 """
 
@@ -227,7 +237,7 @@ def pill_in(ppm, x, shared=0):
     w, h = int(m.group(1)), int(m.group(2))
     img = np.frombuffer(ppm, np.uint8, w * h * 3, m.end()).reshape(h, w, 3).astype(int)
     same = (np.abs(img - np.array(BG)).max(axis=2) <= 2)
-    solid = same.sum(axis=0) >= 4                         # yazının altında da balon rengi kalır
+    solid = same[:h * 3 // 4].sum(axis=0) >= 4                         # yazının altında da balon rengi kalır
     if not 0 <= x < w:
         return None
     if not solid[x]:
@@ -284,6 +294,186 @@ class Page(Gtk.Box):
 
     def later(self, work, done):
         in_thread(work, lambda r: self.alive and done(r) and False)
+
+
+class PlayerLink:
+    """Çubukta görünen oynatıcıya bağlantı (mediaplayer.py adını dosyaya yazar)"""
+    NAME_FILE = os.path.join(os.environ.get("XDG_RUNTIME_DIR", "/tmp"), "waybar-player")
+    player = instance = None
+
+    def link(self):
+        instance = read(self.NAME_FILE)
+        if instance and (instance != self.instance or not self.player):
+            try:
+                self.player, self.instance = Playerctl.Player.new(instance), instance
+            except GLib.Error:
+                self.player = None
+        return self.player
+
+    @property
+    def playing(self):
+        return bool(self.player) and self.player.props.playback_status == Playerctl.PlaybackStatus.PLAYING
+
+    def art_link(self):
+        return self.do("print_metadata_prop", "mpris:artUrl") or ""
+
+    def do(self, action, *args):
+        """Oynatıcı kapanmışsa ya da işlemi desteklemiyorsa panel ayakta kalır."""
+        try:
+            return getattr(self.player, action)(*args)
+        except (GLib.Error, AttributeError):
+            return None
+
+    @staticmethod
+    def load_art(url):
+        """Kapak dosyası → kare resim (arka planda çalışır)"""
+        path = url[7:] if url.startswith("file://") else None
+        if not path:
+            folder = os.path.join(GLib.get_user_cache_dir(), "waybar/art")
+            path = os.path.join(folder, hashlib.sha1(url.encode()).hexdigest())
+            if not os.path.exists(path):
+                if not url.startswith("https://"):
+                    return None
+                os.makedirs(folder, exist_ok=True)
+                with urllib.request.urlopen(url, timeout=8) as r:
+                    data = r.read(5_000_000)
+                for old in sorted(glob.glob(folder + "/*"), key=os.path.getmtime)[:-40]:       # son 40 kapak kalır
+                    os.unlink(old)
+                with open(path, "wb") as f:
+                    f.write(data)
+        pb = GdkPixbuf.Pixbuf.new_from_file(path)
+        w, h = pb.get_width(), pb.get_height()
+        side = min(w, h)
+        return pb.new_subpixbuf((w - side) // 2, (h - side) // 2, side, side)
+
+
+class Media(PlayerLink, Page):
+    WIDTH, ART = 340, 96
+
+    def build(self):
+        self.shown, self.seeking, self.art_url = None, None, None
+        self.art = Gtk.DrawingArea()
+        self.art.set_size_request(self.ART, self.ART)
+        self.art.connect("draw", self.draw_art)
+        self.pixbuf = None
+        cover = Gtk.EventBox(tooltip_text="Show the player")
+        cover.add(self.art)
+        cover.connect("button-press-event", lambda *_: self.show_window() or True)
+        line = {"ellipsize": Pango.EllipsizeMode.END, "max_width_chars": 1, "hexpand": True}
+        self.title, self.artist, self.album = label("", "head", **line), label("", **line), label("", "dim", "small", **line)
+        names = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4, valign=Gtk.Align.CENTER)
+        for w in (self.title, self.artist, self.album):
+            names.pack_start(w, False, False, 0)
+        self.scale = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 0, 1, 1)
+        self.scale.set_draw_value(False)
+        self.handler = self.scale.connect("value-changed", self.on_seek)
+        self.now, self.total = label("", "dim", "small"), label("", "dim", "small", x=1.0)
+        self.shuffle, self.loop = button("󰒟", self.toggle_shuffle, "round", "icon"), button("󰑖", self.next_loop, "round", "icon")
+        self.play = button("󰐊", lambda: self.do("play_pause"), "round", "play")
+        keys = Gtk.Box(spacing=8, halign=Gtk.Align.CENTER)
+        for w in (self.shuffle, button("󰒮", lambda: self.do("previous"), "round", "icon"), self.play,
+                  button("󰒭", lambda: self.do("next"), "round", "icon"), self.loop):
+            w.set_valign(Gtk.Align.CENTER)
+            keys.pack_start(w, False, False, 0)
+        time = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        time.pack_start(self.scale, False, False, 0)
+        time.pack_start(row(self.now, self.total, expand=self.now), False, False, 0)
+        self.pin = button("󰐃", self.toggle_float, "icon", valign=Gtk.Align.START, tooltip_text="Float the cover on the screen")
+        mark(self.pin.get_child(), "accent", self.panel.cover.on)
+        self.add_all(row(cover, names, self.pin, spacing=14, expand=names), time, keys)
+        self.tick()
+        self.every(500, self.tick)
+
+    def tick(self):
+        if self.link():
+            self.update()
+        return True
+
+    def update(self):
+        p = self.player
+        playing = self.playing
+        self.length = int(self.do("print_metadata_prop", "mpris:length") or 0) // 1_000_000
+        art = self.art_link()
+        track = self.do("get_title") or "Nothing is playing", self.do("get_artist") or "", self.do("get_album") or ""
+        for w, text in zip((self.title, self.artist, self.album), track):
+            w.set_text(text)
+        self.play.set_label("󰏤" if playing else "󰐊")
+        modes = p.props.player_name == "spotify"          # tarayıcı oynatıcılarında bu iki düğme çalışmaz
+        for b in (self.shuffle, self.loop):
+            b.set_opacity(1 if modes else 0)
+            b.set_sensitive(modes)
+        if modes:
+            loop = p.props.loop_status
+            mark(self.shuffle.get_child(), "accent", p.props.shuffle)
+            mark(self.loop.get_child(), "accent", loop != Playerctl.LoopStatus.NONE)
+            self.loop.set_label("󰑘" if loop == Playerctl.LoopStatus.TRACK else "󰑖")
+        if not self.seeking:
+            position = min((self.do("get_position") or 0) // 1_000_000, self.length)
+            with GObjectBlock(self.scale, self.handler):
+                self.scale.set_range(0, max(self.length, 1))
+                self.scale.set_value(position)
+            self.now.set_text(self.clock(position))
+        self.scale.set_sensitive(self.length > 0)
+        self.total.set_text(self.clock(self.length) if self.length else "")
+        if art != self.art_url:
+            self.art_url, self.pixbuf = art, None
+            self.art.queue_draw()
+            if art:
+                self.later(lambda: self.load_art(art), lambda pb: self.show_art(art, pb))
+        state = track[:2], playing
+        if self.shown and state != self.shown:
+            self.panel.follow_pill()
+        self.shown = state
+
+    @staticmethod
+    def clock(seconds):
+        h, m, s = seconds // 3600, seconds // 60 % 60, seconds % 60
+        return "%d:%02d:%02d" % (h, m, s) if h else "%d:%02d" % (m, s)
+
+    def on_seek(self, scale):
+        """Sürüklerken yalnız saat değişir; parça, el durunca atlar."""
+        self.now.set_text(self.clock(int(scale.get_value())))
+        if self.seeking:
+            GLib.source_remove(self.seeking)
+        self.seeking = GLib.timeout_add(180, self.seek)
+
+    def seek(self):
+        if self.alive:
+            self.do("set_position", int(self.scale.get_value()) * 1_000_000)
+        self.seeking = None
+        return False
+
+    def toggle_shuffle(self):
+        self.do("set_shuffle", not self.player.props.shuffle)
+
+    def next_loop(self):
+        kinds = Playerctl.LoopStatus
+        after = {kinds.NONE: kinds.PLAYLIST, kinds.PLAYLIST: kinds.TRACK, kinds.TRACK: kinds.NONE}
+        self.do("set_loop_status", after[self.player.props.loop_status])
+
+    def toggle_float(self):
+        self.panel.cover.switch(not self.panel.cover.on)
+        mark(self.pin.get_child(), "accent", self.panel.cover.on)
+
+    def show_window(self):
+        name = self.player.props.player_name if self.player else ""
+        window = next((c for c in hypr("clients") if name and name.replace("chromium", "chrom") in c["class"].lower()), None)
+        if window:
+            self.panel.close()
+            spawn("hyprctl", "dispatch", 'hl.dsp.focus({ window = "address:%s" })' % window["address"])
+
+    def show_art(self, url, pixbuf):
+        if url == self.art_url and isinstance(pixbuf, GdkPixbuf.Pixbuf):
+            self.pixbuf = pixbuf.scale_simple(self.ART, self.ART, GdkPixbuf.InterpType.BILINEAR)
+            self.art.queue_draw()
+
+    def draw_art(self, _w, cr):
+        rounded(cr, 0, 0, self.ART, self.ART, 12)
+        if self.pixbuf:
+            Gdk.cairo_set_source_pixbuf(cr, self.pixbuf, 0, 0)
+        else:
+            cr.set_source_rgb(0.16, 0.16, 0.16)
+        cr.fill()
 
 
 class Calendar(Page):
@@ -640,7 +830,7 @@ class Levels(Page):
             self.apps.pop(gone).destroy()
         for s in streams:
             i, p = s["index"], s["properties"]
-            app, title = p.get("application.name") or p.get("media.name") or "Unknown", p.get("media.name", "")
+            app, title = self.app_name(p), p.get("media.name", "")
             if i not in self.apps:
                 self.apps[i] = AppSlider(i, self)
                 self.apps_box.pack_start(self.apps[i], False, False, 0)
@@ -654,6 +844,12 @@ class Levels(Page):
             self.apps_box.pack_start(label("No app is playing sound", "dim"), False, False, 0)
         self.apps_box.show_all()
         self.panel.fit()
+
+    @staticmethod
+    def app_name(p):
+        """Spotify klipli şarkıda, Electron uygulamaları her zaman "Chromium" adını verir; gerçek ad program dosyasındadır."""
+        name, binary = p.get("application.name") or p.get("media.name") or "Unknown", p.get("application.process.binary", "")
+        return binary.capitalize() if name.startswith("Chromium") and binary and "chrom" not in binary.lower() else name
 
     @staticmethod
     def sink_name(s):
@@ -1079,7 +1275,217 @@ class Power(Page):
         return True
 
 
-PAGES = dict(zip(NAMES, (Calendar, Weather, Levels, System, Network, Power)))
+PAGES = dict(zip(NAMES, (Media, Calendar, Weather, Levels, System, Network, Power)))
+
+
+# ── yüzen kapak ──────────────────────────────────────────────────────────
+class Cover(PlayerLink, Gtk.Window):
+    """Ekranda yüzen albüm kapağı. Sürükle: taşı · tekerlek: boyut · üstüne gelince: düğmeler."""
+    STATE = os.path.join(os.path.dirname(weather.STATE), "cover.json")
+    LOW, HIGH, EDGE = 110, 420, 8                         # en küçük, en büyük, ekran kenarı payı
+
+    def __init__(self):
+        super().__init__(type=Gtk.WindowType.TOPLEVEL)
+        self.on, self.x, self.y, self.size = False, None, None, 190
+        try:
+            with open(self.STATE) as f:
+                d = json.load(f)
+            self.on, self.x, self.y, self.size = bool(d["on"]), d["x"], d["y"], min(max(int(d["size"]), self.LOW), self.HIGH)
+        except (OSError, ValueError, KeyError, TypeError):
+            pass
+        self.set_app_paintable(True)
+        self.set_visual(self.get_screen().get_rgba_visual())
+        GtkLayerShell.init_for_window(self)
+        GtkLayerShell.set_namespace(self, "waybar-cover")
+        GtkLayerShell.set_layer(self, GtkLayerShell.Layer.TOP)
+        GtkLayerShell.set_exclusive_zone(self, -1)
+        for edge in (GtkLayerShell.Edge.TOP, GtkLayerShell.Edge.LEFT):
+            GtkLayerShell.set_anchor(self, edge, True)
+        self.art_url = self.source = self.picture = self.grab = self.timer = self.saving = None
+        self.hover, self.text = False, ("", "")
+        self.add_events(Gdk.EventMask.BUTTON_PRESS_MASK | Gdk.EventMask.BUTTON_RELEASE_MASK | Gdk.EventMask.POINTER_MOTION_MASK | Gdk.EventMask.SCROLL_MASK
+                        | Gdk.EventMask.SMOOTH_SCROLL_MASK | Gdk.EventMask.ENTER_NOTIFY_MASK | Gdk.EventMask.LEAVE_NOTIFY_MASK)
+        self.connect("draw", self.on_draw)
+        self.connect("button-press-event", self.on_press)
+        self.connect("motion-notify-event", self.on_motion)
+        self.connect("button-release-event", self.on_release)
+        self.connect("scroll-event", self.on_scroll)
+        self.connect("enter-notify-event", lambda *_: self.set_hover(True))
+        self.connect("leave-notify-event", lambda *_: self.grab or self.set_hover(False))
+        if self.on:
+            self.switch(True)
+
+    def switch(self, on):
+        self.on = on
+        if on and not self.timer:
+            self.tick()
+            self.timer = GLib.timeout_add(1000, self.tick)
+        elif not on:
+            if self.timer:
+                GLib.source_remove(self.timer)
+                self.timer = None
+            self.hover = False
+            self.hide()
+        self.save()
+
+    def save(self):
+        weather.write_json(self.STATE, {"on": self.on, "x": self.x, "y": self.y, "size": self.size})
+
+    @staticmethod
+    def video_open():
+        """Spotify'ın klip penceresi (rules.lua yüzdürür) açık mı?"""
+        try:
+            return any(c["title"] == "Spotify MiniPlayer" for c in hypr("clients"))
+        except (OSError, ValueError, KeyError):
+            return False
+
+    def tick(self):
+        """Oynatıcı kapalıysa ya da klip penceresi açıksa kapak gizlenir, sonra geri gelir."""
+        if self.video_open() or not self.link() or self.player.props.playback_status == Playerctl.PlaybackStatus.STOPPED or not self.do("get_title"):
+            self.hide()
+            return True
+        text = self.do("get_title") or "", self.do("get_artist") or ""
+        art = self.art_link()
+        if text != self.text or self.playing != getattr(self, "was_playing", None):
+            self.text, self.was_playing = text, self.playing
+            self.queue_draw()
+        if art != self.art_url:
+            self.art_url = art
+            if art:
+                in_thread(lambda: self.load_art(art), lambda pb: self.show_art(art, pb))
+            else:
+                self.source = self.picture = None
+                self.queue_draw()
+        if not self.get_visible():
+            self.place()
+            self.show()
+        return True
+
+    def show_art(self, url, pixbuf):
+        if url == self.art_url:
+            self.source = pixbuf if isinstance(pixbuf, GdkPixbuf.Pixbuf) else None
+            self.fit_picture()
+
+    def fit_picture(self):
+        self.picture = self.source.scale_simple(self.size, self.size, GdkPixbuf.InterpType.BILINEAR) if self.source else None
+        self.queue_draw()
+
+    def place(self):
+        """Ekranın içinde tutar; ilk açılışta sağ alt köşe."""
+        display = self.get_display()
+        area = (display.get_monitor_at_window(self.get_window()) if self.get_window() else display.get_monitor(0)).get_geometry()
+        if self.x is None:
+            self.x, self.y = area.width - self.size - 28, area.height - self.size - 28
+        self.x = int(min(max(self.x, self.EDGE), area.width - self.size - self.EDGE))
+        self.y = int(min(max(self.y, self.EDGE), area.height - self.size - self.EDGE))
+        self.set_size_request(self.size, self.size)
+        self.resize(self.size, self.size)
+        GtkLayerShell.set_margin(self, GtkLayerShell.Edge.LEFT, self.x)
+        GtkLayerShell.set_margin(self, GtkLayerShell.Edge.TOP, self.y)
+
+    def set_hover(self, on):
+        self.hover = on
+        self.queue_draw()
+
+    # ── fare ─────────────────────────────────────────────────────────────
+    def keys(self):
+        """[(ad, x, y, yarıçap)]"""
+        s, y = self.size, self.size * 0.80
+        return [("previous", s * 0.25, y, s * 0.10), ("play_pause", s * 0.5, y, s * 0.12), ("next", s * 0.75, y, s * 0.10),
+                ("close", s - 18, 18, 12)]
+
+    def on_press(self, _w, e):
+        if e.button != 1:
+            return True
+        for name, x, y, r in self.keys():
+            if math.hypot(e.x - x, e.y - y) <= r + 3:
+                if name == "close":
+                    self.switch(False)
+                else:
+                    self.do(name)
+                    GLib.timeout_add(150, lambda: self.tick() and False)
+                return True
+        c = hypr("cursorpos")                             # pencere kendisi de hareket eder: ekran konumu gerekir
+        self.grab = c["x"] - (self.x or 0), c["y"] - (self.y or 0)
+        return True
+
+    def on_motion(self, _w, _e):
+        if self.grab:
+            c = hypr("cursorpos")
+            self.x, self.y = c["x"] - self.grab[0], c["y"] - self.grab[1]
+            self.place()
+        return True
+
+    def on_release(self, _w, _e):
+        if self.grab:
+            self.grab = None
+            self.save()
+        return True
+
+    def on_scroll(self, _w, e):
+        ok, _dx, dy = e.get_scroll_deltas()
+        step = -dy if ok else {Gdk.ScrollDirection.UP: 1, Gdk.ScrollDirection.DOWN: -1}.get(e.direction, 0)
+        new = int(min(max(self.size + step * 14, self.LOW), self.HIGH))
+        if new != self.size:
+            self.x, self.y = self.x - (new - self.size) // 2, self.y - (new - self.size) // 2      # ortasından büyür
+            self.size = new
+            self.place()
+            self.fit_picture()
+            if self.saving:
+                GLib.source_remove(self.saving)
+            self.saving = GLib.timeout_add(500, self.save_later)
+        return True
+
+    def save_later(self):
+        self.saving = None
+        self.save()
+        return False
+
+    # ── çizim ────────────────────────────────────────────────────────────
+    def on_draw(self, _w, cr):
+        s = self.size
+        cr.set_operator(cairo.OPERATOR_SOURCE)
+        cr.set_source_rgba(0, 0, 0, 0)
+        cr.paint()
+        cr.set_operator(cairo.OPERATOR_OVER)
+        rounded(cr, 0, 0, s, s, 14)
+        cr.clip()
+        cr.set_source_rgb(*(v / 255 for v in BG))
+        cr.paint()
+        if self.picture:
+            Gdk.cairo_set_source_pixbuf(cr, self.picture, 0, 0)
+            cr.paint()
+        if not self.hover:
+            return True
+        shade = cairo.LinearGradient(0, 0, 0, s)
+        for at, alpha in ((0, 0.55), (0.35, 0.25), (1, 0.85)):
+            shade.add_color_stop_rgba(at, 0, 0, 0, alpha)
+        cr.set_source(shade)
+        cr.paint()
+        self.write(cr, self.text[0], 12, 9, 13, s - 48, 1)
+        self.write(cr, self.text[1], 12, 28, 11, s - 24, 0.75)
+        icons = {"previous": "󰒮", "play_pause": "󰏤" if self.playing else "󰐊", "next": "󰒭", "close": "󰅖"}
+        for name, x, y, r in self.keys():
+            self.write(cr, icons[name], x, y, 14 if name == "close" else r * 1.7, None, 1)
+        return True
+
+    @staticmethod
+    def write(cr, text, x, y, px, width, alpha):
+        """width verilirse sola yaslı ve kısaltılmış yazı, verilmezse (x, y) ortalı simge"""
+        lay = PangoCairo.create_layout(cr)
+        font = Pango.FontDescription("JetBrainsMono Nerd Font Bold")
+        font.set_absolute_size(px * Pango.SCALE)
+        lay.set_font_description(font)
+        lay.set_text(text, -1)
+        if width:
+            lay.set_width(width * Pango.SCALE)
+            lay.set_ellipsize(Pango.EllipsizeMode.END)
+        else:
+            _ink, box = lay.get_pixel_extents()
+            x, y = x - box.width / 2, y - box.height / 2
+        cr.set_source_rgba(1, 1, 1, alpha)
+        cr.move_to(x, y)
+        PangoCairo.show_layout(cr, lay)
 
 
 # ── panel penceresi ──────────────────────────────────────────────────────
@@ -1102,6 +1508,7 @@ class Panel(Gtk.Window):
         Gtk.StyleContext.add_provider_for_screen(self.get_screen(), self.css, Gtk.STYLE_PROVIDER_PRIORITY_USER)
         self.colours = border_colours()
         self.name_open, self.page, self.monitor = None, None, None
+        self.loose, self.measuring = False, 0             # loose: balon boy değiştiriyor, alt köşeleri doldurma
         self.shape = self.start = self.goal = None        # [balon sol, sağ, gövde sol, sağ, yükseklik]
         self.fade, self.fade_from, self.t0, self.span, self.tick_id = 1.0, 0.0, 0, OPEN_MS, None
         self.add_events(Gdk.EventMask.BUTTON_PRESS_MASK)
@@ -1121,6 +1528,8 @@ class Panel(Gtk.Window):
             return
         bar = bars[0]
         self.pill = find_pill(mon, bar, cursor["x"], SHARED.get(name, 0))
+        self.where, self.loose = (mon, bar), False
+        self.measuring += 1                               # önceki sayfanın bekleyen ölçümleri geçersiz
         moving = self.name_open is not None and self.monitor == mon["name"]
         if not moving:
             self.hide()
@@ -1194,6 +1603,25 @@ class Panel(Gtk.Window):
         if restart or goal != self.goal:
             self.animate(goal, OPEN_MS)
 
+    def follow_pill(self):
+        """Balonun boyu değişiyor (parça adı, dalga): panel açıkken birkaç kez ölç, boynu ona uydur."""
+        self.measuring += 1
+        self.loose = True
+        self.redraw()
+        for ms in (120, 280, 460, 700):
+            GLib.timeout_add(ms, self.measure, self.measuring, ms == 700)
+
+    def measure(self, turn, last):
+        if turn == self.measuring and self.name_open:
+            mon, bar = self.where
+            pill = find_pill(mon, bar, mon["x"] + self.pill[4] + 24, SHARED.get(self.name_open, 0))
+            if pill[2:4] == self.pill[2:4]:               # ölçülemediyse eskisi kalsın
+                self.pill = pill
+            self.loose = not last
+            self.fit()
+            self.redraw()
+        return False
+
     @property
     def top(self):
         return self.pill[3] + NECK
@@ -1235,7 +1663,7 @@ class Panel(Gtk.Window):
     @property
     def settled(self):
         """Boyun tıklanan balonun tam altında mı?"""
-        return (round(self.shape[0]), round(self.shape[1])) == (round(self.pill[0]), round(self.pill[1]))
+        return not self.loose and (round(self.shape[0]), round(self.shape[1])) == (round(self.pill[0]), round(self.pill[1]))
 
     # ── çizim ────────────────────────────────────────────────────────────
     def outline(self, cr):
@@ -1349,6 +1777,7 @@ def daemon(first=None):
     s.bind(SOCK)
     s.setblocking(False)
     panel = Panel()
+    panel.cover = Cover()
 
     def show(name):
         try:

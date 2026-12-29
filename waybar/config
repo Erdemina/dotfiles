@@ -147,7 +147,8 @@
         "restart-interval": 2,
         "format": "{}",
         "tooltip": false,
-        "on-click": "playerctl -p \"$(cat $XDG_RUNTIME_DIR/waybar-player)\" play-pause",
+        "on-click": "~/.config/waybar/panel.py toggle media",
+        "on-click-right": "playerctl -p \"$(cat $XDG_RUNTIME_DIR/waybar-player)\" play-pause",
         "on-scroll-up": "playerctl -p \"$(cat $XDG_RUNTIME_DIR/waybar-player)\" next",
         "on-scroll-down": "playerctl -p \"$(cat $XDG_RUNTIME_DIR/waybar-player)\" previous"
     },

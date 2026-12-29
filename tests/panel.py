@@ -34,6 +34,8 @@ def check():
     assert panel.fields(r"*:77:WPA2 WPA3:2412 MHz:Ev\: 2\\a") == ["*", "77", "WPA2 WPA3", "2412 MHz", "Ev: 2\\a"], panel.fields(r"*:77:WPA2 WPA3:2412 MHz:Ev\: 2\\a")
     assert panel.fields(" :42::2437 MHz:Cafe") == [" ", "42", "", "2437 MHz", "Cafe"]
     assert [panel.speed(x) for x in (0, 1500, 250_000, 12_300_000)] == ["0 B/s", "1.5 kB/s", "250 kB/s", "12.3 MB/s"]
+    named = lambda n, b: panel.Levels.app_name({"application.name": n, "application.process.binary": b})
+    assert (named("Chromium", "spotify"), named("Chromium", "chromium"), named("Firefox", "firefox")) == ("Spotify", "Chromium", "Firefox")
     now = datetime.datetime(2026, 12, 29, 23, 15)
     hours = [(now.replace(hour=0, minute=0) + datetime.timedelta(hours=i)).strftime("%Y-%m-%dT%H:%M") for i in range(48)]
     data = {"current": {"time": "2026-12-29T23:15", "temperature_2m": -0.4, "apparent_temperature": -3.6, "relative_humidity_2m": 80,
@@ -61,17 +63,19 @@ def shots(folder):
         x = p[1] + 1 if p and p[1] > x else x + 10
     print("bölümler:", [p[:2] for p in parts])
     day = next(i for i, p in enumerate(parts) if p[4] < bar["w"] / 2 < p[5])
-    where = dict(zip(("levels", "levels2", "calendar", "weather", "system", "memory", "temperature", "network", "tray", "power"), parts[day - 2:]))
+    where = dict(zip(("media", "levels", "levels2", "calendar", "weather", "system", "memory", "temperature", "network", "tray", "power"), parts[day - 3:]))
     cursor = {}
     panel.hypr = lambda c: dict(cursor) if c == "cursorpos" else real_hypr(c)
     GtkLayerShell.set_keyboard_mode = lambda *_: None
     win = panel.Panel()
+    panel.Cover.STATE = folder + "/cover.json"            # Erdem'in gerçek yüzen kapağına dokunma
+    win.cover = panel.Cover()
     through = win.input_shape_combine_region
     win.input_shape_combine_region = lambda _r: through(panel.NOWHERE)       # tıklamalar alttaki pencereye geçer
     steps = []
 
-    def shot(name):
-        subprocess.run(["grim", "-g", "%d,%d %dx%d" % (mon["x"], mon["y"], mon["width"] / mon["scale"], 640), "%s/%s.png" % (folder, name)])
+    def shot(name, height=640):
+        subprocess.run(["grim", "-g", "%d,%d %dx%d" % (mon["x"], mon["y"], mon["width"] / mon["scale"], height), "%s/%s.png" % (folder, name)])
 
     def opened(name):
         l, r = where[name][:2]
@@ -79,6 +83,8 @@ def shots(folder):
         win.toggle(name)
     for name in panel.NAMES:
         steps += [(100, lambda n=name: opened(n)), (90, lambda n=name: shot(n + "-move")), (2600, lambda n=name: shot(n))]
+    steps += [(10, win.close), (400, lambda: win.cover.switch(True)), (1800, lambda: win.cover.set_hover(True)), (300, lambda: shot("cover", 1200)),
+              (10, lambda: win.cover.switch(False))]
     steps += [(10, win.close), (500, Gtk.main_quit)]
 
     def step():

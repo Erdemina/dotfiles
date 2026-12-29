@@ -58,6 +58,24 @@ hl.window_rule({ match = { class = "^(org\\.kde\\.spectacle)$" }, float = true, 
 -- Dosya seçici diyalogları
 hl.window_rule({ match = { title = "^(Open File|Save File|Dosya Aç|Dosyayı Kaydet|Select a File|Choose Files).*" }, float = true, center = true, size = { "monitor_w*0.6", "monitor_h*0.6" } })
 
+-- Spotify Miniplayer (klipli şarkılar burada oynar): bütün alanlarda üstte yüzen küçük pencere, sağ altta.
+-- Pencere adını açıldıktan sonra alır, sabit kural yetişmez; bu yüzden ad değişince de bakılır.
+local function float_miniplayer(w)
+    if not w or w.class:lower() ~= "spotify" or w.title ~= "Spotify MiniPlayer" or w.pinned then return end
+    local target = "address:" .. w.address
+    local m = w.monitor or hl.get_active_monitor()
+    local width, height = 420, 300
+    if w.workspace and w.workspace.name:match("^special") then      -- Spotify scratchpad'deyse klip görünür alana gelsin
+        hl.dispatch(hl.dsp.window.move({ workspace = hl.get_active_workspace().id, window = target, follow = false }))
+    end
+    hl.dispatch(hl.dsp.window.float({ action = "enable", window = target }))
+    hl.dispatch(hl.dsp.window.resize({ x = width, y = height, window = target }))
+    hl.dispatch(hl.dsp.window.move({ x = m.x + m.width / m.scale - width - 28, y = m.y + m.height / m.scale - height - 28, window = target }))
+    hl.dispatch(hl.dsp.window.pin({ window = target }))
+end
+hl.on("window.open", float_miniplayer)
+hl.on("window.title", float_miniplayer)
+
 -- Tam ekran içerik varken uyku moduna geçme
 hl.window_rule({ match = { fullscreen = true }, idle_inhibit = "fullscreen" })
 
@@ -77,5 +95,6 @@ hl.layer_rule({ match = { namespace = "^(notifications)$" }, animation = "slide 
 hl.layer_rule({ match = { namespace = "^(waybar)$" }, animation = "slide top" })
 -- Çubuğun altından uzayan panel kendi animasyonunu çizer (waybar/panel.py)
 hl.layer_rule({ match = { namespace = "^(waybar-panel)$" }, no_anim = true })
+hl.layer_rule({ match = { namespace = "^(waybar-cover)$" }, animation = "popin 85%" })
 -- Ekran görüntüsü: donuk ekran ve seçim katmanı animasyonsuz (yoksa ekran büyüyüp küçülür)
 hl.layer_rule({ match = { namespace = "^(screen-freeze|selection)$" }, no_anim = true })

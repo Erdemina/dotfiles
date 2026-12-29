@@ -20,7 +20,7 @@ theme and the KDE apps you already use.
 |---|---|---|
 | Compositor | **Hyprland 0.56+** (Lua config, `.conf` is deprecated) | modular `hypr/*.lua` |
 | Wallpaper | **synced with KDE** | `hypr/scripts/wallpaper.sh` reads Plasma's config; changing it in Hyprland writes back to Plasma desktop + lock screen |
-| Bar | waybar | workspaces, now playing with a live sound wave, brightness/volume, clock/weather, cpu/mem/temp, net, tray, battery. Clicking a pill opens a panel that grows out of it (`waybar/panel.py`): calendar, weather, volume mixer, system, Wi-Fi, power |
+| Bar | waybar | workspaces, now playing with a live sound wave, brightness/volume, clock/weather, cpu/mem/temp, net, tray, battery. Clicking a pill opens a panel that grows out of it (`waybar/panel.py`): mini player (with a floating cover), calendar, weather, volume mixer, system, Wi-Fi, power |
 | Launcher | rofi 2 (native Wayland) | `Meta+R` |
 | Terminal | ghostty | Catppuccin Mocha, 78% opacity + blur, Konsole-style tab/split keys |
 | Lock / idle | hyprlock + hypridle | lock screen uses the KDE wallpaper too |
