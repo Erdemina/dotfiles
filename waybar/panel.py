@@ -196,7 +196,16 @@ def button(text, on_click, *classes, **props):
     for c in classes:
         w.get_style_context().add_class(c)
     w.connect("clicked", lambda *_: on_click())
-    return w
+    return hand(w)
+
+
+def hand(widget):
+    """Fare üstündeyken el imleci: tıklanabilir"""
+    def realize(w):
+        window = w.get_event_window() if isinstance(w, Gtk.Button) else w.get_window()
+        window.set_cursor(Gdk.Cursor.new_from_name(w.get_display(), "pointer"))
+    widget.connect_after("realize", realize)
+    return widget
 
 
 def mark(widget, name, on):
@@ -358,6 +367,7 @@ class Media(PlayerLink, Page):
         self.pixbuf = None
         cover = Gtk.EventBox(tooltip_text="Show the player")
         cover.add(self.art)
+        hand(cover)
         cover.connect("button-press-event", lambda *_: self.show_window() or True)
         line = {"ellipsize": Pango.EllipsizeMode.END, "max_width_chars": 1, "hexpand": True}
         self.title, self.artist, self.album = label("", "head", **line), label("", **line), label("", "dim", "small", **line)
@@ -902,16 +912,45 @@ def line_button(text, on_click, cls=None):
     return b
 
 
+class Meter:
+    """Son 60 saniyenin işlemci, bellek ve ağ ölçümleri. Panel kapalıyken de ölçer; grafikler dolu açılır."""
+    def __init__(self):
+        self.cpu, self.mem, self.down, self.up = (deque(maxlen=60) for _ in range(4))
+        self.memory, self.dev, self.bytes = {}, None, [0, 0]
+        self.old_cpu, self.old_net, self.listener = None, None, None
+        self.sample()
+        GLib.timeout_add(1000, self.sample)
+
+    def sample(self):
+        v = [int(x) for x in read("/proc/stat").split("\n", 1)[0].split()[1:9]]
+        total, idle = sum(v), v[3] + v[4]
+        if self.old_cpu and total > self.old_cpu[0]:
+            self.cpu.append(100 * (1 - (idle - self.old_cpu[1]) / (total - self.old_cpu[0])))
+        self.old_cpu = total, idle
+        self.memory = m = {k: int(x.split()[0]) / 1048576 for k, x in (line.split(":") for line in read("/proc/meminfo").splitlines())}
+        self.mem.append(100 * (1 - m["MemAvailable"] / m["MemTotal"]))
+        # Hız, varsayılan yolun geçtiği ağ kartından okunur
+        routes = [r.split() for r in read("/proc/net/route").splitlines()[1:]]
+        self.dev = min((r for r in routes if r[1] == "00000000"), key=lambda r: int(r[6]), default=[None])[0]
+        self.bytes = [int(read("/sys/class/net/%s/statistics/%s_bytes" % (self.dev, k), "0")) for k in ("rx", "tx")] if self.dev else [0, 0]
+        now = GLib.get_monotonic_time() / 1e6
+        same = self.old_net and self.old_net[0] == self.dev and now > self.old_net[1]
+        for data, new, i in ((self.down, self.bytes[0], 0), (self.up, self.bytes[1], 1)):
+            data.append(max(0, new - self.old_net[2][i]) / (now - self.old_net[1]) if same else 0)
+        self.old_net = self.dev, now, self.bytes
+        if self.listener and self.listener.alive:
+            self.listener.update()
+        else:
+            self.listener = None
+        return True
+
+
 class Graph(Gtk.DrawingArea):
-    def __init__(self, colour):
+    def __init__(self, colour, data):
         super().__init__()
         self.set_size_request(-1, 46)
-        self.data, self.colour, self.top = deque(maxlen=60), colour, 100
+        self.data, self.colour, self.top = data, colour, 100
         self.connect("draw", self.on_draw)
-
-    def push(self, value):
-        self.data.append(value)
-        self.queue_draw()
 
     def on_draw(self, _w, cr):
         w, h = self.get_allocated_width(), self.get_allocated_height()
@@ -952,43 +991,33 @@ class System(Page):
     def build(self):
         accent = rgb(self.panel.colours[0])
         self.cpu_value, self.mem_value = label("", "head", x=1.0), label("", "head", x=1.0)
-        self.cpu_graph, self.mem_graph = Graph(accent), Graph(rgb(self.panel.colours[1]))
+        self.cpu_graph, self.mem_graph = Graph(accent, self.panel.meter.cpu), Graph(rgb(self.panel.colours[1]), self.panel.meter.mem)
         self.temps = Gtk.Grid(column_homogeneous=True, column_spacing=8, row_spacing=6)
         self.top = Gtk.Grid(column_spacing=12, row_spacing=4)
         for name, value, graph in (("CPU", self.cpu_value, self.cpu_graph), ("Memory", self.mem_value, self.mem_graph)):
             t = label(name, "dim")
             self.add_all(row(t, value, expand=t), graph)
         self.add_all(self.temps, Gtk.Separator(), self.top, button("Open btop", self.btop, "fill"))
-        self.cpu_old, self.procs_old = self.cpu_times(), {}
+        self.procs_old = {}
         self.ticks = os.sysconf("SC_CLK_TCK")
         self.update()
-        self.every(1000, self.update)
+        self.panel.meter.listener = self
+        GLib.timeout_add(300, lambda: self.alive and self.show_top() and False)      # uygulama yüzdeleri iki ölçüm ister
 
     def btop(self):
         spawn("ghostty", "-e", "btop")
         self.panel.close()
 
-    @staticmethod
-    def cpu_times():
-        v = [int(x) for x in read("/proc/stat").split("\n", 1)[0].split()[1:9]]
-        return sum(v), v[3] + v[4]
-
     def update(self):
-        total, idle = self.cpu_times()
-        span = total - self.cpu_old[0]
-        if span > 0:
-            use = 100 * (1 - (idle - self.cpu_old[1]) / span)
-            self.cpu_graph.push(use)
-            self.cpu_value.set_text("%d%%" % use)
-        self.cpu_old = total, idle
-        mem = {k: int(v.split()[0]) / 1048576 for k, v in (x.split(":") for x in read("/proc/meminfo").splitlines())}
-        used = mem["MemTotal"] - mem["MemAvailable"]
-        self.mem_graph.push(100 * used / mem["MemTotal"])
+        meter = self.panel.meter
+        mem = meter.memory
+        self.cpu_value.set_text("%d%%" % meter.cpu[-1] if meter.cpu else "")
         swap = mem["SwapTotal"] - mem["SwapFree"]
-        self.mem_value.set_text("%.1f / %.0f GB%s" % (used, mem["MemTotal"], " · swap %.1f" % swap if swap >= 0.1 else ""))
+        self.mem_value.set_text("%.1f / %.0f GB%s" % (mem["MemTotal"] - mem["MemAvailable"], mem["MemTotal"], " · swap %.1f" % swap if swap >= 0.1 else ""))
+        self.cpu_graph.queue_draw()
+        self.mem_graph.queue_draw()
         self.show_temps()
         self.show_top()
-        return True
 
     def show_temps(self):
         found = {}
@@ -1045,8 +1074,8 @@ class Network(Page):
         self.add_all(row(names, self.switch, expand=names))
         self.graphs = []
         both = Gtk.Box(homogeneous=True, spacing=10)
-        for icon, colour in (("󰇚", self.DOWN), ("󰕒", self.UP)):
-            value, graph, box = label("", "head"), Graph(rgb(colour)), Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+        for icon, colour, data in (("󰇚", self.DOWN, self.panel.meter.down), ("󰕒", self.UP, self.panel.meter.up)):
+            value, graph, box = label("", "head"), Graph(rgb(colour), data), Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
             mark_icon = label("")
             mark_icon.set_markup('<span foreground="#%s">%s</span>' % (colour, icon))
             total = label("", "dim", "small", x=1.0)
@@ -1061,32 +1090,19 @@ class Network(Page):
         for b in (self.copy, button("󰒓  Connections", self.editor, "fill")):
             actions.pack_start(b, True, True, 0)
         self.add_all(both, Gtk.Separator(), self.list, self.message, actions)
-        self.old, self.ip, self.radio, self.asking, self.busy, self.shown = None, "", True, None, False, None
-        self.tick()
-        self.every(1000, self.tick)
+        self.ip, self.radio, self.asking, self.busy, self.shown = "", True, None, False, None
+        self.update()
+        self.panel.meter.listener = self
         self.look()
         self.every(5000, lambda: self.look() or True)
         self.later(lambda: nmcli("dev", "wifi", "rescan"), lambda _: self.look())
 
-    def tick(self):
-        """Hız, varsayılan yolun geçtiği ağ kartından okunur."""
-        routes = [r.split() for r in read("/proc/net/route").splitlines()[1:]]
-        dev = min((r for r in routes if r[1] == "00000000"), key=lambda r: int(r[6]), default=[None])[0]
-        self.dev = dev
-        now = GLib.get_monotonic_time() / 1e6
-        count = [int(read("/sys/class/net/%s/statistics/%s_bytes" % (dev, k), "0")) for k in ("rx", "tx")] if dev else [0, 0]
-        if self.old and self.old[0] == dev and now > self.old[1]:
-            for (value, graph, total), new, old in zip(self.graphs, count, self.old[2]):
-                rate = max(0, new - old) / (now - self.old[1])
-                value.set_text(speed(rate))
-                graph.push(rate)
-                graph.top = max(max(graph.data), 50_000)
-                total.set_text("%.1f GB since boot" % (new / 1e9) if new >= 1e8 else "%.0f MB since boot" % (new / 1e6))
-        elif not self.old or self.old[0] != dev:
-            for value, graph, total in self.graphs:
-                value.set_text(speed(0)); total.set_text(" "); graph.data.clear()
-        self.old = dev, now, count
-        return True
+    def update(self):
+        for (value, graph, total), new in zip(self.graphs, self.panel.meter.bytes):
+            value.set_text(speed(graph.data[-1]))
+            graph.top = max(max(graph.data), 50_000)
+            graph.queue_draw()
+            total.set_text("%.1f GB since boot" % (new / 1e9) if new >= 1e8 else "%.0f MB since boot" % (new / 1e6))
 
     @staticmethod
     def query():
@@ -1303,7 +1319,7 @@ class Cover(PlayerLink, Gtk.Window):
         for edge in (GtkLayerShell.Edge.TOP, GtkLayerShell.Edge.LEFT):
             GtkLayerShell.set_anchor(self, edge, True)
         self.art_url = self.source = self.picture = self.grab = self.timer = self.saving = None
-        self.hover, self.text = False, ("", "")
+        self.hover, self.text, self.aim = False, ("", ""), None      # aim: farenin üstünde durduğu düğme
         self.add_events(Gdk.EventMask.BUTTON_PRESS_MASK | Gdk.EventMask.BUTTON_RELEASE_MASK | Gdk.EventMask.POINTER_MOTION_MASK | Gdk.EventMask.SCROLL_MASK
                         | Gdk.EventMask.SMOOTH_SCROLL_MASK | Gdk.EventMask.ENTER_NOTIFY_MASK | Gdk.EventMask.LEAVE_NOTIFY_MASK)
         self.connect("draw", self.on_draw)
@@ -1386,6 +1402,8 @@ class Cover(PlayerLink, Gtk.Window):
 
     def set_hover(self, on):
         self.hover = on
+        if not on:
+            self.set_aim(None)
         self.queue_draw()
 
     # ── fare ─────────────────────────────────────────────────────────────
@@ -1397,25 +1415,37 @@ class Cover(PlayerLink, Gtk.Window):
         eye = [("eye", s - 18, 18, 10)]
         return eye if self.bare else eye + [("previous", s / 2 - gap, y, r), ("play_pause", s / 2, y, r * 1.15), ("next", s / 2 + gap, y, r)]
 
+    def key_at(self, x, y):
+        return next((k[0] for k in self.keys() if math.hypot(x - k[1], y - k[2]) <= k[3] + 5), None)
+
+    def set_aim(self, name):
+        if name != self.aim:
+            self.aim, self.accent = name, rgb(border_colours()[0])       # fare üstündeki simge kenarlık renginde
+            if self.get_window():
+                self.get_window().set_cursor(Gdk.Cursor.new_from_name(self.get_display(), "pointer") if name else None)
+            self.queue_draw()
+
     def on_press(self, _w, e):
         if e.button != 1:
             return True
-        for name, x, y, r in self.keys():
-            if math.hypot(e.x - x, e.y - y) <= r + 3:
-                if name == "eye":
-                    self.bare = not self.bare
-                    self.save()
-                    self.queue_draw()
-                else:
-                    self.do(name)
-                    GLib.timeout_add(150, lambda: self.tick() and False)
-                return True
+        name = self.key_at(e.x, e.y)
+        if name:
+            if name == "eye":
+                self.bare = not self.bare
+                self.save()
+                self.queue_draw()
+            else:
+                self.do(name)
+                GLib.timeout_add(150, lambda: self.tick() and False)
+            return True
         c = hypr("cursorpos")                             # pencere kendisi de hareket eder: ekran konumu gerekir
         self.grab = c["x"] - (self.x or 0), c["y"] - (self.y or 0)
         return True
 
-    def on_motion(self, _w, _e):
-        if self.grab:
+    def on_motion(self, _w, e):
+        if not self.grab:
+            self.set_aim(self.key_at(e.x, e.y))
+        else:
             c = hypr("cursorpos")
             self.x, self.y = c["x"] - self.grab[0], c["y"] - self.grab[1]
             self.place()
@@ -1462,12 +1492,7 @@ class Cover(PlayerLink, Gtk.Window):
             cr.paint()
         if not self.hover:
             return True
-        if self.bare:                                     # yalnız göz: açık renkli kapakta da seçilsin diye koyu zeminli
-            _n, x, y, r = self.keys()[0]
-            cr.arc(x, y, r + 2, 0, 2 * math.pi)
-            cr.set_source_rgba(0, 0, 0, 0.45)
-            cr.fill()
-        else:
+        if not self.bare:
             shade = cairo.LinearGradient(0, 0, 0, s)
             for at, alpha in ((0, 0.6), (0.35, 0.1), (0.65, 0.1), (1, 0.7)):
                 shade.add_color_stop_rgba(at, 0, 0, 0, alpha)
@@ -1477,11 +1502,11 @@ class Cover(PlayerLink, Gtk.Window):
             self.write(cr, self.text[1], 12, 28, 11, s - 24, 0.75)
         icons = {"previous": "󰒮", "play_pause": "󰏤" if self.playing else "󰐊", "next": "󰒭", "eye": "󰈈" if self.bare else "󰈉"}
         for name, x, y, r in self.keys():
-            self.write(cr, icons[name], x, y, 14 if name == "eye" else r * 1.7, None, 1)
+            self.write(cr, icons[name], x, y, 14 if name == "eye" else r * 1.7, None, 1, self.accent if name == self.aim else (1, 1, 1))
         return True
 
     @staticmethod
-    def write(cr, text, x, y, px, width, alpha):
+    def write(cr, text, x, y, px, width, alpha, colour=(1, 1, 1)):
         """width verilirse sola yaslı ve kısaltılmış yazı, verilmezse (x, y) ortalı simge"""
         lay = PangoCairo.create_layout(cr)
         font = Pango.FontDescription("JetBrainsMono Nerd Font Bold")
@@ -1494,7 +1519,7 @@ class Cover(PlayerLink, Gtk.Window):
         else:
             _ink, box = lay.get_pixel_extents()
             x, y = x - box.width / 2, y - box.height / 2
-        cr.set_source_rgba(1, 1, 1, alpha)
+        cr.set_source_rgba(*colour, alpha)
         cr.move_to(x, y)
         PangoCairo.show_layout(cr, lay)
 
@@ -1519,6 +1544,7 @@ class Panel(Gtk.Window):
         Gtk.StyleContext.add_provider_for_screen(self.get_screen(), self.css, Gtk.STYLE_PROVIDER_PRIORITY_USER)
         self.colours = border_colours()
         self.name_open, self.page, self.monitor = None, None, None
+        self.meter = Meter()
         self.loose, self.measuring = False, 0             # loose: balon boy değiştiriyor, alt köşeleri doldurma
         self.shape = self.start = self.goal = None        # [balon sol, sağ, gövde sol, sağ, yükseklik]
         self.fade, self.fade_from, self.t0, self.span, self.tick_id = 1.0, 0.0, 0, OPEN_MS, None

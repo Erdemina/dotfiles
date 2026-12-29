@@ -36,6 +36,9 @@ def check():
     assert [panel.speed(x) for x in (0, 1500, 250_000, 12_300_000)] == ["0 B/s", "1.5 kB/s", "250 kB/s", "12.3 MB/s"]
     named = lambda n, b: panel.Levels.app_name({"application.name": n, "application.process.binary": b})
     assert (named("Chromium", "spotify"), named("Chromium", "chromium"), named("Firefox", "firefox")) == ("Spotify", "Chromium", "Firefox")
+    meter = panel.Meter()
+    meter.sample()
+    assert len(meter.mem) == len(meter.down) == 2 and 0 < meter.mem[-1] < 100 and meter.sample()
     now = datetime.datetime(2026, 12, 29, 23, 15)
     hours = [(now.replace(hour=0, minute=0) + datetime.timedelta(hours=i)).strftime("%Y-%m-%dT%H:%M") for i in range(48)]
     data = {"current": {"time": "2026-12-29T23:15", "temperature_2m": -0.4, "apparent_temperature": -3.6, "relative_humidity_2m": 80,
@@ -72,7 +75,7 @@ def shots(folder):
     win.cover = panel.Cover()
     through = win.input_shape_combine_region
     win.input_shape_combine_region = lambda _r: through(panel.NOWHERE)       # tıklamalar alttaki pencereye geçer
-    steps = []
+    steps = [(6000, lambda: None)]                        # ölçümler birikir: grafikler açılışta dolu olmalı
 
     def shot(name, height=640):
         subprocess.run(["grim", "-g", "%d,%d %dx%d" % (mon["x"], mon["y"], mon["width"] / mon["scale"], height), "%s/%s.png" % (folder, name)])
@@ -83,8 +86,8 @@ def shots(folder):
         win.toggle(name)
     for name in panel.NAMES:
         steps += [(100, lambda n=name: opened(n)), (90, lambda n=name: shot(n + "-move")), (2600, lambda n=name: shot(n))]
-    steps += [(10, win.close), (400, lambda: win.cover.switch(True)), (1800, lambda: win.cover.set_hover(True)), (300, lambda: shot("cover", 1200)),
-              (10, lambda: (setattr(win.cover, "bare", True), win.cover.queue_draw())), (300, lambda: shot("cover-bare", 1200)),
+    steps += [(10, win.close), (400, lambda: win.cover.switch(True)), (1800, lambda: (win.cover.set_hover(True), win.cover.set_aim("next"))), (300, lambda: shot("cover", 1200)),
+              (10, lambda: (setattr(win.cover, "bare", True), win.cover.set_aim("eye"), win.cover.queue_draw())), (300, lambda: shot("cover-bare", 1200)),
               (10, lambda: win.cover.switch(False))]
     steps += [(10, win.close), (500, Gtk.main_quit)]
 
