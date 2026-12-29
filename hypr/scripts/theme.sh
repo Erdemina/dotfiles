@@ -25,7 +25,7 @@ services() {
         if has nwg-dock-hyprland; then
             mkdir -p "$C/nwg-dock-hyprland"; ln -sfn "$M/dock.css" "$C/nwg-dock-hyprland/macos.css"
             local pins="${XDG_CACHE_HOME:-$HOME/.cache}/nwg-dock-pinned"
-            [ -s "$pins" ] || cp "$M/dock-pinned" "$pins"
+            mkdir -p "${pins%/*}"; [ -s "$pins" ] || cp "$M/dock-pinned" "$pins"
             sleep 0.2; bg nwg-dock-hyprland -d -nolauncher -i 48 -mb 8 -s macos.css
         fi
     else
