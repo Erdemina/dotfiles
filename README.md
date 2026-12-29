@@ -134,3 +134,8 @@ weather city in the weather panel, `hypr/keybinds.lua` terminal.
 
 ## Credits
 Old config this grew from: my previous Hyprland dotfiles (hyprlang era). Hyprland wiki for the Lua API.
+
+## FL Studio (Bottles)
+
+`hypr/fl-studio.lua` tiles FL's main window and keeps its menus visible. `fl-studio/build.sh` builds a patched
+copy of the proton-cachyos runner so OpenGL/Direct3D plugins (Vital, Serum 2) do not vanish while dragged.

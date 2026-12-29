@@ -15,29 +15,7 @@ hl.window_rule({
     no_focus = true,
 })
 
--- FL Studio (Bottles/Proton, class steam_proton) kuralları.
--- Wine odağı ve çalışma alanını geri almasın.
-hl.window_rule({
-    name = "fl-studio-no-focus-steal",
-    match = { class = "^steam_proton$" },
-    suppress_event = "activate activatefocus",
-})
--- Eklenti pencerelerini Wine kendi taşır; Hyprland her konum değişimini canlandırınca görüntü gidip gelir.
-hl.window_rule({
-    name = "fl-studio-no-anim",
-    match = { class = "^steam_proton$" },
-    no_anim = true,
-    no_blur = true,
-    no_shadow = true,
-})
--- Başlıksız boş yardımcı pencereler (800x800): odak almasın, pencere gezintisine girmesin.
-hl.window_rule({
-    name = "fl-studio-ghost",
-    match = { class = "^steam_proton$", title = "^$" },
-    no_focus = true,
-    no_initial_focus = true,
-    workspace = "special:flghost silent",
-})
+-- FL Studio kuralları: fl-studio.lua
 
 -- Sistem araçları: yüzen, ortalanmış
 local floating = {

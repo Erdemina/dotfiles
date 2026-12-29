@@ -1,0 +1,183 @@
+diff --git a/dlls/win32u/dce.c b/dlls/win32u/dce.c
+index eccbcca..368a613 100644
+--- a/dlls/win32u/dce.c
++++ b/dlls/win32u/dce.c
+@@ -116,6 +116,8 @@ static const struct window_surface_funcs offscreen_window_surface_funcs =
+     offscreen_window_surface_destroy
+ };
+ 
++static BOOL window_surface_flush_internal( struct window_surface *surface, RECT *flushed_rect );
++
+ static void create_offscreen_window_surface( HWND hwnd, const RECT *surface_rect, struct window_surface **window_surface )
+ {
+     char buffer[FIELD_OFFSET( BITMAPINFO, bmiColors[256] )];
+@@ -207,7 +209,7 @@ static BOOL scaled_surface_flush( struct window_surface *window_surface, const R
+                                     window_surface->alpha_bits, window_surface->alpha_mask );
+     }
+ 
+-    window_surface_flush( surface->target_surface );
++    window_surface_flush_internal( surface->target_surface, NULL );
+     return TRUE;
+ }
+ 
+@@ -625,7 +627,8 @@ void *window_surface_get_color( struct window_surface *surface, BITMAPINFO *info
+     return gdi_bits.ptr;
+ }
+ 
+-W32KAPI void window_surface_flush( struct window_surface *surface )
++/* flush a surface without presenting client surfaces, returns TRUE if anything was drawn */
++static BOOL window_surface_flush_internal( struct window_surface *surface, RECT *flushed_rect )
+ {
+     char color_buf[FIELD_OFFSET( BITMAPINFO, bmiColors[256] )];
+     char shape_buf[FIELD_OFFSET( BITMAPINFO, bmiColors[256] )];
+@@ -633,6 +636,7 @@ W32KAPI void window_surface_flush( struct window_surface *surface )
+     BITMAPINFO *shape_info = (BITMAPINFO *)shape_buf;
+     RECT dirty = surface->rect, bounds;
+     void *color_bits;
++    BOOL flushed = FALSE;
+ 
+     window_surface_lock( surface );
+ 
+@@ -654,10 +658,28 @@ W32KAPI void window_surface_flush( struct window_surface *surface )
+ 
+         if (surface->funcs->flush( surface, &surface->rect, &dirty, color_info, color_bits,
+                                    shape_changed, shape_info, shape_bits ))
++        {
+             reset_bounds( &surface->bounds );
++            flushed = TRUE;
++            if (flushed_rect)
++            {
++                *flushed_rect = dirty;
++                OffsetRect( flushed_rect, surface->rect.left, surface->rect.top );
++            }
++        }
+     }
+ 
+     window_surface_unlock( surface );
++    return flushed;
++}
++
++W32KAPI void window_surface_flush( struct window_surface *surface )
++{
++    RECT flushed_rect;
++
++    /* the toplevel surface was drawn over its offscreen (OpenGL / Vulkan) children, draw them again */
++    if (window_surface_flush_internal( surface, &flushed_rect ))
++        present_client_surfaces( surface->hwnd, &flushed_rect );
+ }
+ 
+ W32KAPI void window_surface_set_layered( struct window_surface *surface, COLORREF color_key, UINT alpha_bits, UINT alpha_mask )
+@@ -741,7 +763,8 @@ W32KAPI void window_surface_set_shape( struct window_surface *surface, HRGN shap
+ 
+     window_surface_unlock( surface );
+ 
+-    window_surface_flush( surface );
++    /* called with the user lock held, don't present client surfaces from here (lock order inversion) */
++    window_surface_flush_internal( surface, NULL );
+ }
+ 
+ /*******************************************************************
+diff --git a/dlls/win32u/win32u_private.h b/dlls/win32u/win32u_private.h
+index 58ee7b1..436fab2 100644
+--- a/dlls/win32u/win32u_private.h
++++ b/dlls/win32u/win32u_private.h
+@@ -324,6 +324,7 @@ extern HWND get_shell_window(void);
+ extern HWND get_progman_window(void);
+ extern HWND get_taskman_window(void);
+ extern BOOL is_client_surface_window( struct client_surface *surface, HWND hwnd );
++extern void present_client_surfaces( HWND toplevel, const RECT *rect );
+ extern void add_window_client_surface( HWND hwnd, struct client_surface *surface );
+ extern HICON get_window_icon_info( HWND hwnd, UINT type, HICON icon, ICONINFO *ret );
+ extern void init_startup_info(void);
+diff --git a/dlls/win32u/window.c b/dlls/win32u/window.c
+index b2f9b74..dd26424 100644
+--- a/dlls/win32u/window.c
++++ b/dlls/win32u/window.c
+@@ -373,6 +373,79 @@ void client_surface_present( struct client_surface *surface )
+     pthread_mutex_unlock( &surfaces_lock );
+ }
+ 
++/* present again the offscreen client surfaces covered by a toplevel surface flush, rect is relative to the surface */
++void present_client_surfaces( HWND toplevel, const RECT *rect )
++{
++    struct client_surface *surface;
++    struct window_rects rects;
++    BOOL has_rects = FALSE;
++    HDC hdc;
++
++    pthread_mutex_lock( &surfaces_lock );
++
++    LIST_FOR_EACH_ENTRY( surface, &client_surfaces, struct client_surface, entry )
++    {
++        UINT dpi = get_dpi_for_window( surface->hwnd ), raw_dpi;
++        RECT client, tmp;
++
++        if (!InterlockedCompareExchange( &surface->offscreen, 0, 0 )) continue;
++        if (surface->hwnd == toplevel || NtUserGetAncestor( surface->hwnd, GA_ROOT ) != toplevel) continue;
++        if (!NtUserIsWindowVisible( surface->hwnd )) continue;
++
++        get_win_monitor_dpi( toplevel, &raw_dpi );
++        if (dpi == raw_dpi && (has_rects || (has_rects = get_window_rects( toplevel, COORDS_SCREEN, &rects, dpi ))) &&
++            NtUserGetClientRect( surface->hwnd, &client, dpi ))
++        {
++            NtUserMapWindowPoints( surface->hwnd, 0, (POINT *)&client, 2, dpi );
++            OffsetRect( &client, -rects.visible.left, -rects.visible.top );
++            if (!intersect_rect( &tmp, &client, rect )) continue;
++        }
++
++        if (!(hdc = NtUserGetDCEx( surface->hwnd, 0, DCX_CACHE | DCX_USESTYLE ))) continue;
++        surface->funcs->present( surface, hdc );
++        NtUserReleaseDC( surface->hwnd, hdc );
++    }
++
++    pthread_mutex_unlock( &surfaces_lock );
++}
++
++/* a child window has moved, present its offscreen client surfaces at their new position without waiting for the app */
++static void present_moved_client_surfaces( HWND hwnd, HWND toplevel )
++{
++    struct window_surface *window_surface;
++    struct client_surface *surface;
++    BOOL found = FALSE;
++    HDC hdc;
++
++    pthread_mutex_lock( &surfaces_lock );
++    LIST_FOR_EACH_ENTRY( surface, &client_surfaces, struct client_surface, entry )
++    {
++        if (!InterlockedCompareExchange( &surface->offscreen, 0, 0 )) continue;
++        if ((found = surface->hwnd == hwnd || is_child( hwnd, surface->hwnd ))) break;
++    }
++    pthread_mutex_unlock( &surfaces_lock );
++    if (!found) return;
++
++    /* draw the window frame at its new position first */
++    if ((window_surface = window_surface_get( toplevel )))
++    {
++        window_surface_flush( window_surface );
++        window_surface_release( window_surface );
++    }
++
++    pthread_mutex_lock( &surfaces_lock );
++    LIST_FOR_EACH_ENTRY( surface, &client_surfaces, struct client_surface, entry )
++    {
++        if (!InterlockedCompareExchange( &surface->offscreen, 0, 0 )) continue;
++        if (surface->hwnd != hwnd && !is_child( hwnd, surface->hwnd )) continue;
++        if (!NtUserIsWindowVisible( surface->hwnd )) continue;
++        if (!(hdc = NtUserGetDCEx( surface->hwnd, 0, DCX_CACHE | DCX_USESTYLE ))) continue;
++        surface->funcs->present( surface, hdc );
++        NtUserReleaseDC( surface->hwnd, hdc );
++    }
++    pthread_mutex_unlock( &surfaces_lock );
++}
++
+ void client_surface_update( struct client_surface *surface )
+ {
+     pthread_mutex_lock( &surfaces_lock );
+@@ -2469,6 +2542,7 @@ static BOOL apply_window_pos( HWND hwnd, HWND insert_after, UINT swp_flags, stru
+         user_driver->pWindowPosChanged( hwnd, insert_after, owner_hint, swp_flags, &monitor_rects,
+                                         get_driver_window_surface( new_surface, raw_dpi ) );
+         update_client_surfaces( toplevel );
++        if (is_child && (swp_flags & SWP_AGG_NOPOSCHANGE) != SWP_AGG_NOPOSCHANGE) present_moved_client_surfaces( hwnd, toplevel );
+     }
+ 
+     return ret;

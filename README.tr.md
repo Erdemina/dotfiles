@@ -150,3 +150,8 @@ Düzenlemek isteyebileceklerin: `hypr/monitors.lua` (benim laptop paneli eDP-1 1
 
 ## Teşekkür
 Bu config'in büyüdüğü eski Hyprland dotfiles'ım (hyprlang dönemi). Lua API için Hyprland wiki.
+
+## FL Studio (Bottles)
+
+`hypr/fl-studio.lua` FL'nin ana penceresini döşer ve menülerini görünür tutar. `fl-studio/build.sh`, proton-cachyos
+runner'ının yamalı bir kopyasını derler; OpenGL/Direct3D eklentileri (Vital, Serum 2) taşınırken kaybolmaz.
