@@ -26,7 +26,7 @@ KDE uygulamalarını paylaşır.
 | Kilit / boşta | hyprlock + hypridle | kilit ekranı da KDE duvar kağıdını kullanır |
 | Bildirim | mako | |
 | Pano | cliphist | Klipper gibi `Meta+V` |
-| Ekran görüntüsü | grim + slurp → **satty** düzenleyici (`Meta+Shift+W` bölge — KDE'de Spectacle için aynı tuş) | Spectacle KWin dışı Wayland'i reddediyor |
+| Ekran görüntüsü | donuk ekran (grim + `screen-freeze.py`) + slurp → **satty** düzenleyici (`Meta+Shift+W` bölge — KDE'de Spectacle için aynı tuş) | Spectacle KWin dışı Wayland'i reddediyor |
 | Dosya / yetki / tepsi | Dolphin, polkit-kde-agent, KDE Connect, nm-applet, blueman | |
 | Qt teması | `QT_QPA_PLATFORMTHEME=kde` | Qt uygulamaları `kdeglobals`'ı okur → Breeze Dark, ikonlar, fontlar Plasma ile birebir |
 | Gizli anahtarlar | Secret portal → **KWallet** (`xdg-desktop-portal/hyprland-portals.conf`) | Chromium tabanlı tarayıcılar çerez/parolalarını korur — Plasma'dan geçince tekrar giriş yok |
