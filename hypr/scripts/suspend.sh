@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# Elle uyutma: omp'nin uyku engelini aşar, başka bir engel varsa önce sorar.
+# Elle uyutma: uyku engeli varsa önce sorar.
 # Şifresiz çalışması için: /etc/polkit-1/rules.d/49-suspend-ignore-inhibit.rules
 others="$(systemd-inhibit --list --json=short --no-pager | jq -r '
-    .[] | select(.mode == "block" and .who != "omp" and (.what | split(":") | index("sleep")))
+    .[] | select(.mode == "block" and (.what | split(":") | index("sleep")))
     | "\(.who): \(.why)"')"
 
 if [[ -n "$others" ]]; then
