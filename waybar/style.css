@@ -56,7 +56,7 @@ window#waybar.hidden { opacity: 0.2; }
 /* ---- Modül renkleri ---- */
 #clock { color: #c8d2e0; }
 #custom-weather { color: #e5e5e5; }
-#backlight { color: #8fbcbb; }
+#custom-brightness { color: #8fbcbb; }
 #pulseaudio { color: #7d9bba; }
 #cpu { color: #fb958b; }
 #memory { color: #ebcb8b; }

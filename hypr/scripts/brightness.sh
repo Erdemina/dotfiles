@@ -1,21 +1,36 @@
 #!/usr/bin/env bash
-# Ekran parlaklığı tuşları + OSD bildirimi (volume.sh ile aynı biçim)
-#   brightness.sh up | down
-# Hızlı olsun diye: brightnessctl'nin -m çıktısı tek seferde okunur, python yok
+# Ekran parlaklığı: tuşlar, waybar ve panel.py aynı ölçeği buradan alır
+#   brightness.sh up | down [quiet]   5'in katına gider (quiet: OSD bildirimi yok)
+#   brightness.sh set <yüzde>
+#   brightness.sh get | watch         yüzdeyi yazar; watch her değişimde yeniden yazar
+# Ölçek göze göre eğrilidir (4. kuvvet). En düşük %10: panelin görünen en kısık hali
 set -u
+MIN=10
+DEV="${BACKLIGHT:-$(printf '%s\n' /sys/class/backlight/* | head -n1)}"
+read -r MAX < "$DEV/max_brightness" || exit 1
 osd() { notify-send -a Brightness -h string:x-canonical-private-synchronous:brightness -t 1200 -i "$1" "$2" "${3:-}" & }
 bar() {   # bar <yüzde> → ▰▰▰▱▱ (100% = tam)
     local n=$(( ($1 * 15 + 50) / 100 )) s=""; [ $n -gt 15 ] && n=15
     for ((i = 0; i < 15; i++)); do [ $i -lt $n ] && s+="▰" || s+="▱"; done
     printf '%s' "$s"
 }
+get() { local raw; read -r raw < "$DEV/brightness"; awk -v r="$raw" -v m="$MAX" 'BEGIN { printf "%d\n", 100 * (r / m) ^ 0.25 + 0.5 }'; }
+put() {   # put <yüzde> → pct
+    pct=$1; [ "$pct" -lt $MIN ] && pct=$MIN; [ "$pct" -gt 100 ] && pct=100
+    brightnessctl -q -c backlight -d "${DEV##*/}" set "$(awk -v p="$pct" -v m="$MAX" 'BEGIN { printf "%d", m * (p / 100) ^ 4 + 0.5 }')"
+}
 case "${1:-}" in
-    up)   out="$(brightnessctl -m -e4 -n2 set 5%+)" ;;
-    down) out="$(brightnessctl -m -e4 -n2 set 5%-)" ;;
-    *) echo "usage: $0 up|down"; exit 1 ;;
+    up)   put $(( ($(get) / 5 + 1) * 5 )) ;;
+    down) put $(( ($(get) - 1) / 5 * 5 )) ;;
+    set)  [[ "${2:-}" =~ ^[0-9]{1,3}$ ]] || { echo "usage: $0 set <0-100>"; exit 1; }
+          put "$((10#$2))"; exit ;;
+    get)  get; exit ;;
+    watch) get; udevadm monitor -u --subsystem-match=backlight | while read -r line; do
+               [[ "$line" == *" change "* ]] && { get || exit; }
+           done; exit ;;
+    *) echo "usage: $0 up|down [quiet] | set <percent> | get | watch"; exit 1 ;;
 esac
-# "intel_backlight,backlight,12000,50%,24000" → 50
-IFS=, read -r _ _ _ pct _ <<< "$out"; pct="${pct%\%}"
+[ "${2:-}" = quiet ] && exit
 # breeze: brightness-high / brightness-low (actions/22)
 [ "$pct" -ge 40 ] && icon=brightness-high || icon=brightness-low
 osd "$icon" "Brightness ${pct}%" "$(bar "$pct")"

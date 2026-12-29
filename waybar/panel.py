@@ -69,6 +69,7 @@ import weather  # noqa: E402
 
 BG = (0x1e, 0x1e, 0x1e)            # style.css'teki balon rengi ile aynı olmalı
 PAD, RADIUS, FLARE, NECK = 16, 18, 8, 8
+BRIGHTNESS = os.path.expanduser("~/.config/hypr/scripts/brightness.sh")      # çubuk ve tuşlarla aynı ölçek
 # Aynı paneli açan bölümler: panel, balonun soldan bu kadar bölümünün altından uzar (99 = hepsi)
 SHARED = {"levels": 99, "system": 99, "power": 2}
 OPEN_MS, CLOSE_MS = 300, 180
@@ -773,7 +774,7 @@ class Levels(Page):
     WIDTH = 360
 
     def build(self):
-        self.light = Slider("󰃠", "Brightness", 100, lambda v: ("brightnessctl", "-q", "-c", "backlight", "set", "%d%%" % v), low=1)
+        self.light = Slider("󰃠", "Brightness", 100, lambda v: (BRIGHTNESS, "set", str(v)), low=10)
         self.out = Slider("󰕾", "Output", 150, lambda v: ("pactl", "set-sink-volume", "@DEFAULT_SINK@", "%d%%" % v),
                           lambda: self.act("set-sink-mute", "@DEFAULT_SINK@", "toggle"))
         self.mic = Slider("󰍬", "Microphone", 100, lambda v: ("pactl", "set-source-volume", "@DEFAULT_SOURCE@", "%d%%" % v),
@@ -817,9 +818,9 @@ class Levels(Page):
         return False
 
     def read_light(self):
-        d = next(iter(glob.glob("/sys/class/backlight/*")), None)
-        if d:
-            self.light.show_value(round(int(read(d + "/brightness", "0")) * 100 / int(read(d + "/max_brightness", "1"))))
+        level = output(BRIGHTNESS, "get").strip()
+        if level:
+            self.light.show_value(int(level))
         return True
 
     @staticmethod

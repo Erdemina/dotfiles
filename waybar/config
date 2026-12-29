@@ -37,7 +37,7 @@
     // -------------------------------------------------------------------------
     "group/levels": {
         "orientation": "horizontal",
-        "modules": ["backlight", "pulseaudio"]
+        "modules": ["custom/brightness", "pulseaudio"]
     },
     "group/day": {
         "orientation": "horizontal",
@@ -112,16 +112,14 @@
         "on-click": "~/.config/waybar/panel.py toggle network"
     },
 
-    "backlight": {
+    "custom/brightness": {   // yüzde brightness.sh'den: tuşlar ve panelle aynı ölçek
         "tooltip": false,
+        "exec": "~/.config/hypr/scripts/brightness.sh watch",
+        "restart-interval": 5,
+        "format": " {text}%",
         "on-click": "~/.config/waybar/panel.py toggle levels",
-        "device": "intel_backlight",
-        "format": "{icon} {percent}%",
-        //"format-icons": ["", ""],
-        //"format-icons": ["", ""],
-	"format-icons": [""],
-        "on-scroll-down": "brightnessctl -q -n300 s 5%-",
-        "on-scroll-up": "brightnessctl -q s +5%"
+        "on-scroll-down": "~/.config/hypr/scripts/brightness.sh down quiet",
+        "on-scroll-up": "~/.config/hypr/scripts/brightness.sh up quiet"
     },
     "custom/caffeine": {
         "exec": "~/.config/waybar/scripts/caffeine.sh",
