@@ -22,6 +22,7 @@ hl.bind(mod .. " + L",      hl.dsp.exec_cmd(lock),        { description = "Lock 
 hl.bind(mod .. " + V",      hl.dsp.exec_cmd("cliphist list | rofi -dmenu -i -p 'Pano' | cliphist decode | wl-copy"), { description = "Clipboard history" })
 hl.bind("CTRL + ALT + B", hl.dsp.exec_cmd("erdem-memory yakala --pencere"), { description = "erdem-memory: add clipboard to the inbox" })
 hl.bind("CTRL + ALT + H", hl.dsp.exec_cmd("erdem-memory web"), { description = "erdem-memory: open the browser screen" })
+hl.bind(mod .. " + SPACE", hl.dsp.exec_cmd("nashi press gesture"), { description = "Nashi wheel (selected files, or while dragging)" })
 hl.bind(mod .. " + M",      hl.dsp.exec_cmd(powermenu),   { description = "Power menu" })
 hl.bind("CTRL + ALT + Delete", hl.dsp.exec_cmd(powermenu), { description = "Power menu" })
 hl.bind(mod .. " + SHIFT + B", hl.dsp.exec_cmd(scripts .. "/wallpaper.sh pick"), { description = "Wallpaper picker (synced with KDE)" })

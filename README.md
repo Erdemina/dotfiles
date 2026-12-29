@@ -70,6 +70,7 @@ Priority: custom shortcuts from my KDE setup → KDE defaults → old dotfiles.
 | `Meta+S` / `Meta+Shift+S` | scratchpad show / send |
 | `Meta+G` | tabbed group · `Meta+P` pseudotile · `Meta+J` toggle split · `Meta+Shift+P` pin |
 | `Print` / `Meta+Shift+Print` / `Meta+Print` | screenshot full / region / window (satty) · `Meta+Shift+W` region |
+| `Meta+Space` | Nashi file wheel for selected or dragged files, if Nashi is installed |
 | `Meta+L` | lock · `Meta+M`, `Ctrl+Alt+Del` power menu |
 | `Meta+I` / `Meta+Shift+M` | settings menu · `Meta+R` apps, `>` for commands (`hypr/scripts/commands.sh`) · `Meta+Shift+B` wallpaper picker (syncs to KDE) · `Meta+Shift+N` dismiss notifications |
 | 3-finger swipe | workspaces (horizontal), fullscreen (up), close (down) |

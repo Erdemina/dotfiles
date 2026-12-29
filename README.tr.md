@@ -70,6 +70,7 @@ CachyOS veya Arch, KDE Plasma 6 kurulu, Wayland. Hyprland ≥ 0.55 (Lua config).
 | `Meta+S` / `Meta+Shift+S` | scratchpad göster / gönder |
 | `Meta+G` | sekmeli grup · `Meta+P` pseudotile · `Meta+J` bölme yönü · `Meta+Shift+P` sabitle |
 | `Print` / `Meta+Shift+Print` / `Meta+Print` | görüntü tam / bölge / pencere (satty) · `Meta+Shift+W` bölge |
+| `Meta+Space` | seçili ya da sürüklenen dosyalar için Nashi çarkı (Nashi kuruluysa) |
 | `Meta+L` | kilitle · `Meta+M`, `Ctrl+Alt+Del` güç menüsü |
 | `Meta+I` / `Meta+Shift+M` | ayar menüsü · `Meta+R` uygulamalar, `>` ile komutlar (`hypr/scripts/commands.sh`) · `Meta+Shift+B` duvar kağıdı seçici (KDE'ye de yazar) · `Meta+Shift+N` bildirimleri kapat |
 | 3 parmak kaydırma | çalışma alanı (yatay), tam ekran (yukarı), kapat (aşağı) |
