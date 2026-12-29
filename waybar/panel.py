@@ -127,6 +127,26 @@ def hypr(command):
     return json.loads(out)
 
 
+def monitor_size(m):
+    """Ölçek ve döndürmeden sonraki en, boy"""
+    w, h = m["width"] / m["scale"], m["height"] / m["scale"]
+    return (h, w) if m["transform"] % 2 else (w, h)
+
+
+def inside(m, c):
+    w, h = monitor_size(m)
+    return m["x"] <= c["x"] < m["x"] + w and m["y"] <= c["y"] < m["y"] + h
+
+
+def set_monitor(window, m):
+    """Katmanı Hyprland ekranına koyar; açık katman yeniden eşlenir."""
+    display = window.get_display()
+    for i in range(display.get_n_monitors()):
+        g = display.get_monitor(i).get_geometry()
+        if (g.x, g.y) == (m["x"], m["y"]):
+            GtkLayerShell.set_monitor(window, display.get_monitor(i))
+
+
 def border_colours():
     try:
         with open(os.path.expanduser("~/.config/hypr/lookandfeel.lua")) as f:
@@ -1299,28 +1319,36 @@ PAGES = dict(zip(NAMES, (Media, Calendar, Weather, Levels, System, Network, Powe
 
 # ── yüzen kapak ──────────────────────────────────────────────────────────
 class Cover(PlayerLink, Gtk.Window):
-    """Ekranda yüzen albüm kapağı. Sürükle: taşı · tekerlek: boyut · üstüne gelince: düğmeler (göz onları gizler) · çubuğa döndürme: üstündeyken Meta+C ya da oynatıcıdaki iğne."""
+    """Ekranda yüzen albüm kapağı. Sürükle: taşı (öbür ekranlara da) · tekerlek: boyut · üstüne gelince: düğmeler (göz onları gizler) · çubuğa döndürme: üstündeyken Meta+C ya da oynatıcıdaki iğne."""
     STATE = os.path.join(os.path.dirname(weather.STATE), "cover.json")
     LOW, HIGH, EDGE = 110, 420, 8                         # en küçük, en büyük, ekran kenarı payı
 
     def __init__(self):
         super().__init__(type=Gtk.WindowType.TOPLEVEL)
         self.on, self.x, self.y, self.size, self.bare = False, None, None, 190, False      # bare: düğmeler gizli
+        self.monitor = None                               # ekranın adı; x, y o ekrana göredir
         try:
             with open(self.STATE) as f:
                 d = json.load(f)
             self.on, self.x, self.y, self.size = bool(d["on"]), d["x"], d["y"], min(max(int(d["size"]), self.LOW), self.HIGH)
-            self.bare = bool(d.get("bare"))
+            self.bare, self.monitor = bool(d.get("bare")), d.get("monitor")
         except (OSError, ValueError, KeyError, TypeError):
             pass
-        self.set_app_paintable(True)
-        self.set_visual(self.get_screen().get_rgba_visual())
-        GtkLayerShell.init_for_window(self)
-        GtkLayerShell.set_namespace(self, "waybar-cover")
-        GtkLayerShell.set_layer(self, GtkLayerShell.Layer.TOP)
-        GtkLayerShell.set_exclusive_zone(self, -1)
-        for edge in (GtkLayerShell.Edge.TOP, GtkLayerShell.Edge.LEFT):
-            GtkLayerShell.set_anchor(self, edge, True)
+        # Katman tek ekrana aittir ve sürüklerken ekran değiştirirse fareyi bırakır. Bu yüzden sürükleme öbür ekrandayken
+        # orada ikiz pencere görünür, asıl pencere saydam kalıp fareyi tutar; düğme bırakılınca asıl pencere oraya geçer.
+        self.twin = Gtk.Window(type=Gtk.WindowType.TOPLEVEL)
+        for w in (self, self.twin):
+            w.set_app_paintable(True)
+            w.set_visual(self.get_screen().get_rgba_visual())
+            GtkLayerShell.init_for_window(w)
+            GtkLayerShell.set_namespace(w, "waybar-cover")
+            GtkLayerShell.set_layer(w, GtkLayerShell.Layer.TOP)
+            GtkLayerShell.set_exclusive_zone(w, -1)
+            for edge in (GtkLayerShell.Edge.TOP, GtkLayerShell.Edge.LEFT):
+                GtkLayerShell.set_anchor(w, edge, True)
+            w.connect("delete-event", lambda w, _e: w.hide() or True)      # ekran çıkarılınca pencere yok olmasın
+        self.twin.connect("draw", self.on_draw)
+        self.shown = self.away = None                     # shown: asıl pencerenin ekranı · away: ikizin ekranı
         self.art_url = self.source = self.picture = self.grab = self.timer = self.saving = None
         self.hover, self.text, self.aim = False, ("", ""), None      # aim: farenin üstünde durduğu düğme
         self.add_events(Gdk.EventMask.BUTTON_PRESS_MASK | Gdk.EventMask.BUTTON_RELEASE_MASK | Gdk.EventMask.POINTER_MOTION_MASK | Gdk.EventMask.SCROLL_MASK
@@ -1367,11 +1395,16 @@ class Cover(PlayerLink, Gtk.Window):
                 GLib.source_remove(self.timer)
                 self.timer = None
             self.hover = False
-            self.hide()
+            self.vanish()
         self.save()
 
+    def vanish(self):
+        self.grab = self.away = None
+        self.twin.hide()
+        self.hide()
+
     def save(self):
-        weather.write_json(self.STATE, {"on": self.on, "x": self.x, "y": self.y, "size": self.size, "bare": self.bare})
+        weather.write_json(self.STATE, {"on": self.on, "x": self.x, "y": self.y, "monitor": self.monitor, "size": self.size, "bare": self.bare})
 
     @staticmethod
     def video_open():
@@ -1392,7 +1425,7 @@ class Cover(PlayerLink, Gtk.Window):
     def tick(self):
         """Oynatıcı kapalıysa, klip penceresi ya da scratchpad açıksa kapak gizlenir, sonra geri gelir."""
         if self.scratchpad_open() or self.video_open() or not self.link() or self.player.props.playback_status == Playerctl.PlaybackStatus.STOPPED or not self.do("get_title"):
-            self.hide()
+            self.vanish()
             return True
         text = self.do("get_title") or "", self.do("get_artist") or ""
         art = self.art_link()
@@ -1406,10 +1439,15 @@ class Cover(PlayerLink, Gtk.Window):
             else:
                 self.source = self.picture = None
                 self.queue_draw()
-        if not self.get_visible():
+        if not self.grab and (not self.get_visible() or self.shown != self.home()["name"]):
             self.place()
             self.show()
         return True
+
+    def home(self):
+        """Kapağın ekranı; o ekran takılı değilse odaktaki ekran (ad saklanır, ekran geri gelince kapak döner)"""
+        found = hypr("monitors")
+        return next((m for m in found if m["name"] == self.monitor), None) or next((m for m in found if m["focused"]), found[0])
 
     def show_art(self, url, pixbuf):
         if url == self.art_url:
@@ -1420,18 +1458,51 @@ class Cover(PlayerLink, Gtk.Window):
         self.picture = self.source.scale_simple(self.size, self.size, GdkPixbuf.InterpType.BILINEAR) if self.source else None
         self.queue_draw()
 
-    def place(self):
+    def place(self, window=None, mon=None):
         """Ekranın içinde tutar; ilk açılışta sağ alt köşe."""
-        display = self.get_display()
-        area = (display.get_monitor_at_window(self.get_window()) if self.get_window() else display.get_monitor(0)).get_geometry()
+        window, mon = window or self, mon or self.home()
+        width, height = monitor_size(mon)
+        if self.monitor is None:
+            self.monitor = mon["name"]
         if self.x is None:
-            self.x, self.y = area.width - self.size - 28, area.height - self.size - 28
-        self.x = int(min(max(self.x, self.EDGE), area.width - self.size - self.EDGE))
-        self.y = int(min(max(self.y, self.EDGE), area.height - self.size - self.EDGE))
-        self.set_size_request(self.size, self.size)
-        self.resize(self.size, self.size)
-        GtkLayerShell.set_margin(self, GtkLayerShell.Edge.LEFT, self.x)
-        GtkLayerShell.set_margin(self, GtkLayerShell.Edge.TOP, self.y)
+            self.x, self.y = width - self.size - 28, height - self.size - 28
+        self.x = int(min(max(self.x, self.EDGE), width - self.size - self.EDGE))
+        self.y = int(min(max(self.y, self.EDGE), height - self.size - self.EDGE))
+        window.set_size_request(self.size, self.size)
+        window.resize(self.size, self.size)
+        GtkLayerShell.set_margin(window, GtkLayerShell.Edge.LEFT, self.x)
+        GtkLayerShell.set_margin(window, GtkLayerShell.Edge.TOP, self.y)
+        if window is self and self.shown != mon["name"]:
+            self.shown = mon["name"]
+            set_monitor(self, mon)
+
+    def drag(self, c):
+        """Kapağı farenin olduğu ekrana taşır."""
+        mon = next((m for m in self.screens if inside(m, c)), None)
+        if not mon:
+            return                                        # ekranlar arası boşluk
+        self.x, self.y = c["x"] - self.grab[0] - mon["x"], c["y"] - self.grab[1] - mon["y"]
+        self.monitor = mon["name"]
+        away = mon["name"] if mon["name"] != self.shown else None
+        if not away:
+            self.place(self, mon)
+            self.twin.hide()
+        else:
+            self.place(self.twin, mon)
+            if away != self.away:
+                set_monitor(self.twin, mon)
+                self.twin.show()
+        if away != self.away:
+            self.away = away
+            self.queue_draw()
+
+    def drop(self):
+        self.grab = None
+        if self.away:
+            self.away, self.hover = None, False
+            self.place()
+            GLib.timeout_add(200, lambda: self.away or self.twin.hide())      # asıl pencere görününce ikiz kalkar
+        self.save()
 
     def set_hover(self, on):
         self.hover = on
@@ -1472,29 +1543,27 @@ class Cover(PlayerLink, Gtk.Window):
                 GLib.timeout_add(150, lambda: self.tick() and False)
             return True
         c = hypr("cursorpos")                             # pencere kendisi de hareket eder: ekran konumu gerekir
-        self.grab = c["x"] - (self.x or 0), c["y"] - (self.y or 0)
+        self.screens, home = hypr("monitors"), self.home()
+        self.grab = c["x"] - home["x"] - self.x, c["y"] - home["y"] - self.y
         return True
 
     def on_motion(self, _w, e):
         if not self.grab:
             self.set_aim(self.key_at(e.x, e.y))
         else:
-            c = hypr("cursorpos")
-            self.x, self.y = c["x"] - self.grab[0], c["y"] - self.grab[1]
-            self.place()
+            self.drag(hypr("cursorpos"))
         return True
 
     def on_release(self, _w, _e):
         if self.grab:
-            self.grab = None
-            self.save()
+            self.drop()
         return True
 
     def on_scroll(self, _w, e):
         ok, _dx, dy = e.get_scroll_deltas()
         step = -dy if ok else {Gdk.ScrollDirection.UP: 1, Gdk.ScrollDirection.DOWN: -1}.get(e.direction, 0)
         new = int(min(max(self.size + step * 14, self.LOW), self.HIGH))
-        if new != self.size:
+        if not self.grab and new != self.size:
             self.x, self.y = self.x - (new - self.size) // 2, self.y - (new - self.size) // 2      # ortasından büyür
             self.size = new
             self.place()
@@ -1510,11 +1579,13 @@ class Cover(PlayerLink, Gtk.Window):
         return False
 
     # ── çizim ────────────────────────────────────────────────────────────
-    def on_draw(self, _w, cr):
+    def on_draw(self, w, cr):
         s = self.size
         cr.set_operator(cairo.OPERATOR_SOURCE)
         cr.set_source_rgba(0, 0, 0, 0)
         cr.paint()
+        if w is self and self.away:
+            return True                                   # kapak şimdi ikiz pencerede
         cr.set_operator(cairo.OPERATOR_OVER)
         rounded(cr, 0, 0, s, s, 14)
         cr.clip()
@@ -1590,7 +1661,7 @@ class Panel(Gtk.Window):
     # ── açma / kapatma ───────────────────────────────────────────────────
     def toggle(self, name):
         cursor = hypr("cursorpos")
-        mon = next(m for m in hypr("monitors") if self.contains(m, cursor))
+        mon = next(m for m in hypr("monitors") if inside(m, cursor))
         if self.name_open == name and self.monitor == mon["name"]:
             return self.close()
         bars = [l for level in hypr("layers")[mon["name"]]["levels"].values() for l in level if l["namespace"] == "waybar"]
@@ -1616,21 +1687,11 @@ class Panel(Gtk.Window):
         self.fixed.put(self.page, 0, 0)
         self.fit(restart=True)
         if not moving:
-            for i in range(self.get_display().get_n_monitors()):
-                g = self.get_display().get_monitor(i).get_geometry()
-                if (g.x, g.y) == (mon["x"], mon["y"]):
-                    GtkLayerShell.set_monitor(self, self.get_display().get_monitor(i))
+            set_monitor(self, mon)
             GtkLayerShell.set_keyboard_mode(self, GtkLayerShell.KeyboardMode.EXCLUSIVE)
             self.show()
         # Çubuk tıklanabilir kalır: başka modüle geçmek için paneli kapatmak gerekmez
         self.input_shape_combine_region(cairo.Region(cairo.RectangleInt(0, int(self.bar_bottom), 16384, 16384)))
-
-    @staticmethod
-    def contains(m, c):
-        w, h = m["width"] / m["scale"], m["height"] / m["scale"]
-        if m["transform"] % 2:
-            w, h = h, w
-        return m["x"] <= c["x"] < m["x"] + w and m["y"] <= c["y"] < m["y"] + h
 
     def drop_page(self):
         if self.page:
