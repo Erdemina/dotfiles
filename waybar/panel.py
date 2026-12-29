@@ -1280,17 +1280,18 @@ PAGES = dict(zip(NAMES, (Media, Calendar, Weather, Levels, System, Network, Powe
 
 # ── yüzen kapak ──────────────────────────────────────────────────────────
 class Cover(PlayerLink, Gtk.Window):
-    """Ekranda yüzen albüm kapağı. Sürükle: taşı · tekerlek: boyut · üstüne gelince: düğmeler."""
+    """Ekranda yüzen albüm kapağı. Sürükle: taşı · tekerlek: boyut · üstüne gelince: düğmeler (göz onları gizler) · kapatma: oynatıcıdaki iğne."""
     STATE = os.path.join(os.path.dirname(weather.STATE), "cover.json")
     LOW, HIGH, EDGE = 110, 420, 8                         # en küçük, en büyük, ekran kenarı payı
 
     def __init__(self):
         super().__init__(type=Gtk.WindowType.TOPLEVEL)
-        self.on, self.x, self.y, self.size = False, None, None, 190
+        self.on, self.x, self.y, self.size, self.bare = False, None, None, 190, False      # bare: düğmeler gizli
         try:
             with open(self.STATE) as f:
                 d = json.load(f)
             self.on, self.x, self.y, self.size = bool(d["on"]), d["x"], d["y"], min(max(int(d["size"]), self.LOW), self.HIGH)
+            self.bare = bool(d.get("bare"))
         except (OSError, ValueError, KeyError, TypeError):
             pass
         self.set_app_paintable(True)
@@ -1329,7 +1330,7 @@ class Cover(PlayerLink, Gtk.Window):
         self.save()
 
     def save(self):
-        weather.write_json(self.STATE, {"on": self.on, "x": self.x, "y": self.y, "size": self.size})
+        weather.write_json(self.STATE, {"on": self.on, "x": self.x, "y": self.y, "size": self.size, "bare": self.bare})
 
     @staticmethod
     def video_open():
@@ -1390,17 +1391,21 @@ class Cover(PlayerLink, Gtk.Window):
     # ── fare ─────────────────────────────────────────────────────────────
     def keys(self):
         """[(ad, x, y, yarıçap)]"""
-        s, y = self.size, self.size * 0.80
-        return [("previous", s * 0.25, y, s * 0.10), ("play_pause", s * 0.5, y, s * 0.12), ("next", s * 0.75, y, s * 0.10),
-                ("close", s - 18, 18, 12)]
+        s = self.size
+        r = min(max(s * 0.055, 9), 14)
+        y, gap = s - r - 12, r * 3.4
+        eye = [("eye", s - 18, 18, 10)]
+        return eye if self.bare else eye + [("previous", s / 2 - gap, y, r), ("play_pause", s / 2, y, r * 1.15), ("next", s / 2 + gap, y, r)]
 
     def on_press(self, _w, e):
         if e.button != 1:
             return True
         for name, x, y, r in self.keys():
             if math.hypot(e.x - x, e.y - y) <= r + 3:
-                if name == "close":
-                    self.switch(False)
+                if name == "eye":
+                    self.bare = not self.bare
+                    self.save()
+                    self.queue_draw()
                 else:
                     self.do(name)
                     GLib.timeout_add(150, lambda: self.tick() and False)
@@ -1457,16 +1462,22 @@ class Cover(PlayerLink, Gtk.Window):
             cr.paint()
         if not self.hover:
             return True
-        shade = cairo.LinearGradient(0, 0, 0, s)
-        for at, alpha in ((0, 0.55), (0.35, 0.25), (1, 0.85)):
-            shade.add_color_stop_rgba(at, 0, 0, 0, alpha)
-        cr.set_source(shade)
-        cr.paint()
-        self.write(cr, self.text[0], 12, 9, 13, s - 48, 1)
-        self.write(cr, self.text[1], 12, 28, 11, s - 24, 0.75)
-        icons = {"previous": "󰒮", "play_pause": "󰏤" if self.playing else "󰐊", "next": "󰒭", "close": "󰅖"}
+        if self.bare:                                     # yalnız göz: açık renkli kapakta da seçilsin diye koyu zeminli
+            _n, x, y, r = self.keys()[0]
+            cr.arc(x, y, r + 2, 0, 2 * math.pi)
+            cr.set_source_rgba(0, 0, 0, 0.45)
+            cr.fill()
+        else:
+            shade = cairo.LinearGradient(0, 0, 0, s)
+            for at, alpha in ((0, 0.6), (0.35, 0.1), (0.65, 0.1), (1, 0.7)):
+                shade.add_color_stop_rgba(at, 0, 0, 0, alpha)
+            cr.set_source(shade)
+            cr.paint()
+            self.write(cr, self.text[0], 12, 9, 13, s - 48, 1)
+            self.write(cr, self.text[1], 12, 28, 11, s - 24, 0.75)
+        icons = {"previous": "󰒮", "play_pause": "󰏤" if self.playing else "󰐊", "next": "󰒭", "eye": "󰈈" if self.bare else "󰈉"}
         for name, x, y, r in self.keys():
-            self.write(cr, icons[name], x, y, 14 if name == "close" else r * 1.7, None, 1)
+            self.write(cr, icons[name], x, y, 14 if name == "eye" else r * 1.7, None, 1)
         return True
 
     @staticmethod

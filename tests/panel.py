@@ -84,6 +84,7 @@ def shots(folder):
     for name in panel.NAMES:
         steps += [(100, lambda n=name: opened(n)), (90, lambda n=name: shot(n + "-move")), (2600, lambda n=name: shot(n))]
     steps += [(10, win.close), (400, lambda: win.cover.switch(True)), (1800, lambda: win.cover.set_hover(True)), (300, lambda: shot("cover", 1200)),
+              (10, lambda: (setattr(win.cover, "bare", True), win.cover.queue_draw())), (300, lambda: shot("cover-bare", 1200)),
               (10, lambda: win.cover.switch(False))]
     steps += [(10, win.close), (500, Gtk.main_quit)]
 
