@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Hyprland Settings — rofi menu (Meta+I)
+# Settings — rofi menu (Meta+I, Meta+Shift+M)
 # Edits config files; Hyprland reloads changes automatically.
 # Menü bir ayar değiştirince kapanmaz: alt menüde "Back"/Esc ana menüye döner,
 # ana menüde "Close"/Esc kapatır. Sadece harici uygulama açan maddeler menüyü kapatır.
@@ -9,7 +9,7 @@ S="$H/scripts"
 WB="$HOME/.config/waybar"
 EDITOR_CMD="${EDITOR:-kate}"
 BACK="󰌍  Back"
-menu() { rofi -dmenu -i -p "$1" -selected-row "${2:-0}" -theme-str 'window { width: 420px; } listview { lines: 15; }'; }
+menu() { rofi -dmenu -i -p "$1" -selected-row "${2:-0}" -theme-str 'window { width: 420px; } listview { lines: '"${3:-10}"'; }'; }
 submenu() { { echo "$BACK"; cat; } | menu "$1" 1; }       # boş / Back → çağıran `continue` yapar
 back() { [ -z "$1" ] || [ "$1" = "$BACK" ]; }
 edit() { setsid "$EDITOR_CMD" "$@" >/dev/null 2>&1 & }
@@ -45,35 +45,75 @@ BORDER_PRESETS=(
     'Grey (9399b2→6c7086)'
 )
 
-row=0
+# Tek menü (Meta+I ve Meta+Shift+M). Gruplar: "settings.sh <grup>" doğrudan o grubu açar.
+SEP="  ›"
+user_scripts() {   # ~/scripts ve ~/.local/bin/my-*: çalıştırılabilir her dosya "My scripts" grubunda çıkar
+    { [ -d "$HOME/scripts" ] && find "$HOME/scripts" -maxdepth 1 -type f -perm -u+x; ls "$HOME"/.local/bin/my-* 2>/dev/null; } | sort
+}
+page="${1:-main}"; row=0; main_row=0
 while :; do
-items=(
-    "󰍹  Displays (layout / Hz / Waybar / sticky)"
-    "󰸉  Wallpaper"
-    "󰏘  Border colour"
-    "󰁌  Gaps"
-    "󰍜  Waybar size ($(waybar_font)px)"
-    "󰂵  Blur: $(onoff "$(luaflag blur)")"
-    "󰑮  Animations: $(onoff "$(luaflag animations)")"
-    "󰌌  Keyboard layout"
-    "󰟸  Touchpad: $(grep -F -- '-- touchpad.sh' "$H/input.lua" | grep -q 'enabled = false' && echo off || echo on)"
-    "󰓅  Power profile"
-    "󰌌  Show keybindings"
-    "󰕾  Audio (pavucontrol)"
-    "󰤨  Network (nm-connection-editor)"
-    "󰂯  Bluetooth (blueman)"
-    "󰒓  KDE System Settings (theme / cursor / fonts)"
-    "󰈔  Edit a config file"
-    "󰑓  Verify + reload config"
-    "󰊢  Save to dotfiles (git)"
-    "󰅖  Close"
-)
-choice="$(printf '%s\n' "${items[@]}" | menu "Hyprland Settings" "$row")"
-[ -z "$choice" ] && exit 0
+case "$page" in
+    appearance)
+        items=("$BACK"
+            "󰸉  Wallpaper"
+            "󰏘  Border colour"
+            "󰁌  Gaps"
+            "󰍜  Bar size ($(waybar_font)px)"
+            "󰂵  Blur: $(onoff "$(luaflag blur)")"
+            "󰑮  Animations: $(onoff "$(luaflag animations)")"
+        ) ;;
+    input)
+        items=("$BACK"
+            "󰌌  Keyboard layout"
+            "󰟸  Touchpad: $(grep -F -- '-- touchpad.sh' "$H/input.lua" | grep -q 'enabled = false' && echo off || echo on)"
+        ) ;;
+    power)
+        items=("$BACK"
+            "󰓅  Power profile"
+            "󰅶  Keep awake: $(systemctl --user --quiet is-active caffeine-idle.service && echo on || echo off)"
+            "󰐥  Lock / suspend / shut down"
+        ) ;;
+    system)
+        items=("$BACK"
+            "󰌌  Show keybindings"
+            "󰒓  KDE System Settings (theme / cursor / fonts)"
+            "󰈔  Edit a config file"
+            "󰑓  Verify + reload config"
+            "󰊢  Save to dotfiles (git)"
+        ) ;;
+    scripts)
+        items=("$BACK"); while read -r f; do items+=("󰆍  $(basename "$f")"); done < <(user_scripts) ;;
+    *)
+        page=main
+        items=(
+            "󰏘  Appearance$SEP"
+            "󰍹  Displays"
+            "󰕾  Sound"
+            "󰤨  Network"
+            "󰂯  Bluetooth"
+            "󰌌  Input$SEP"
+            "󰓅  Power$SEP"
+            "󰄀  Capture"
+            "󰒓  System$SEP"
+        )
+        [ -n "$(user_scripts)" ] && items+=("󰆍  My scripts$SEP") ;;
+esac
+choice="$(printf '%s\n' "${items[@]}" | menu "$([ "$page" = main ] && echo Settings || echo "${page^}")" "$row" "${#items[@]}")"
+if [ -z "$choice" ] || [ "$choice" = "$BACK" ]; then
+    [ "$page" = main ] && exit 0
+    page=main; row=$main_row; continue
+fi
 for i in "${!items[@]}"; do [ "${items[$i]}" = "$choice" ] && row=$i; done   # dönünce aynı satır seçili kalsın
+case "$choice" in
+    *"Appearance$SEP") main_row=$row; row=1; page=appearance; continue ;;
+    *"Input$SEP")      main_row=$row; row=1; page=input; continue ;;
+    *"Power$SEP")      main_row=$row; row=1; page=power; continue ;;
+    *"System$SEP")     main_row=$row; row=1; page=system; continue ;;
+    *"My scripts$SEP") main_row=$row; row=1; page=scripts; continue ;;
+esac
+if [ "$page" = scripts ]; then setsid "$(user_scripts | sed -n "${row}p")" >/dev/null 2>&1 & exit 0; fi
 
 case "$choice" in
-    *Close*) exit 0 ;;
     *Wallpaper*) "$S/wallpaper.sh" pick ;;
 
     *"Border colour"*)
@@ -99,7 +139,7 @@ case "$choice" in
         setlua lookandfeel.lua gaps_in "$gi"; setlua lookandfeel.lua gaps_out "$go"
         notify "Gaps: inner $gi / outer $go" ;;
 
-    *"Waybar size"*)
+    *"Bar size"*)
         cur="$(waybar_font)"
         w="$(for o in 'Small (10px)' 'Normal (11px)' 'Large (13px)' 'Extra large (15px)' 'Huge (18px)'; do
                  [ "${o#*(}" = "${cur}px)" ] && o="$o  "; echo "$o"; done | submenu 'Waybar size')"
@@ -111,12 +151,12 @@ case "$choice" in
         restart_waybar
         notify "Waybar size: ${f}px" ;;
 
-    *Blur*)
+    *Blur:*)
         new=$([ "$(luaflag blur)" = true ] && echo false || echo true)
         sed -i -E "s|(blur\s*=\s*\{ enabled = )(true\|false)|\1$new|" "$H/lookandfeel.lua"
         notify "Blur: $(onoff "$new")" ;;
 
-    *Animations*)
+    *Animations:*)
         new=$([ "$(luaflag animations)" = true ] && echo false || echo true)
         sed -i -E "s|(animations = \{ enabled = )(true\|false)|\1$new|" "$H/lookandfeel.lua"
         notify "Animations: $(onoff "$new")" ;;
@@ -129,6 +169,9 @@ case "$choice" in
 
     *Touchpad*) "$S/touchpad.sh" ;;
     *"Power profile"*) "$S/powerprofile.sh" ;;
+    *"Keep awake"*) "$WB/scripts/caffeine.sh" toggle >/dev/null ;;
+    *"shut down"*) "$S/powermenu.sh"; exit 0 ;;
+    *Capture*) "$S/screenshot.sh" menu; exit 0 ;;
     *Displays*) "$S/display-settings.py"; exit 0 ;;
 
     *keybindings*)
@@ -142,7 +185,7 @@ for b in json.load(sys.stdin):
     print(f"{key:28} {d}")' | sort | rofi -dmenu -i -p "Keybindings" -theme-str 'window { width: 720px; } listview { lines: 20; } element-text { font: "JetBrainsMono Nerd Font 10"; }' >/dev/null ;;
 
     # Harici uygulama açanlar: rofi'nin arkasında kalmasın diye menü kapanır
-    *Audio*)     setsid pavucontrol >/dev/null 2>&1 & exit 0 ;;
+    *Sound*)     setsid pavucontrol >/dev/null 2>&1 & exit 0 ;;
     *Network*)   setsid nm-connection-editor >/dev/null 2>&1 & exit 0 ;;
     *Bluetooth*) setsid blueman-manager >/dev/null 2>&1 & exit 0 ;;
     *"KDE System"*) setsid systemsettings >/dev/null 2>&1 & exit 0 ;;

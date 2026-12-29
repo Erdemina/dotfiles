@@ -9,7 +9,7 @@ local scripts  = os.getenv("HOME") .. "/.config/hypr/scripts"
 -- KDE uygulamaları
 local terminal    = "ghostty"
 local fileManager = "dolphin"
-local launcher    = "rofi -show drun"
+local launcher    = [[rofi -show combi -theme-str 'entry { placeholder: "Search apps, or > for commands"; }']]   -- uygulamalar + ">" komutları (scripts/commands.sh)
 local lock        = "systemd-cat -t hyprlock hyprlock --immediate-render --no-fade-in"
 local powermenu   = scripts .. "/powermenu.sh"
 
@@ -17,7 +17,7 @@ local powermenu   = scripts .. "/powermenu.sh"
 hl.bind(mod .. " + Q",      hl.dsp.exec_cmd(terminal),    { description = "Terminal (ghostty) — KDE custom Meta+Q" })
 hl.bind(mod .. " + RETURN", hl.dsp.exec_cmd(terminal),    { description = "Terminal (ghostty)" })
 hl.bind(mod .. " + E",      hl.dsp.exec_cmd(fileManager), { description = "File manager (Dolphin)" })
-hl.bind(mod .. " + R",      hl.dsp.exec_cmd(launcher),    { description = "App launcher (rofi)" })
+hl.bind(mod .. " + R",      hl.dsp.exec_cmd(launcher),    { description = "App launcher; type > for commands (rofi)" })
 hl.bind(mod .. " + L",      hl.dsp.exec_cmd(lock),        { description = "Lock screen" })
 hl.bind(mod .. " + V",      hl.dsp.exec_cmd("cliphist list | rofi -dmenu -i -p 'Pano' | cliphist decode | wl-copy"), { description = "Clipboard history" })
 hl.bind("CTRL + ALT + B", hl.dsp.exec_cmd("erdem-memory yakala --pencere"), { description = "erdem-memory: add clipboard to the inbox" })
@@ -26,8 +26,8 @@ hl.bind(mod .. " + M",      hl.dsp.exec_cmd(powermenu),   { description = "Power
 hl.bind("CTRL + ALT + Delete", hl.dsp.exec_cmd(powermenu), { description = "Power menu" })
 hl.bind(mod .. " + SHIFT + B", hl.dsp.exec_cmd(scripts .. "/wallpaper.sh pick"), { description = "Wallpaper picker (synced with KDE)" })
 hl.bind(mod .. " + SHIFT + N", hl.dsp.exec_cmd("makoctl dismiss --all"), { description = "Dismiss notifications" })
-hl.bind(mod .. " + I",         hl.dsp.exec_cmd(scripts .. "/settings.sh"), { description = "Hyprland settings menu" })
-hl.bind(mod .. " + SHIFT + M", hl.dsp.exec_cmd(scripts .. "/mymenu.sh"),   { description = "My Menu (own scripts + tools)" })
+hl.bind(mod .. " + I",         hl.dsp.exec_cmd(scripts .. "/settings.sh"), { description = "Settings" })
+hl.bind(mod .. " + SHIFT + M", hl.dsp.exec_cmd(scripts .. "/settings.sh"), { description = "Settings" })
 
 -- ── Screenshot / OCR / recording (Spectacle KWin istiyor → grim+satty+tesseract) ─
 local shot = scripts .. "/screenshot.sh"

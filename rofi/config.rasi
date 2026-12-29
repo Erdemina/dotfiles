@@ -18,9 +18,11 @@
 }
 
 configuration {
-    modi: "drun";
+    modi: "combi";
+    combi-modes: "drun,commands:~/.config/hypr/scripts/commands.sh";
+    combi-hide-mode-prefix: true;
     show-icons: true;
-    display-drun: "";
+    display-combi: "";
     /* Ctrl+A: yazdığını tamamen sil (rofi'de metin seçimi yok) */
     kb-move-front: "Control+Home";
     kb-clear-line: "Control+a,Control+w";
@@ -57,7 +59,7 @@ inputbar {
 }
 
 entry {
-    placeholder: "Search Apps";
+    placeholder: "Search";
     text-color: @fg-color;
     placeholder-color: @fgp-color;
 }

@@ -73,3 +73,5 @@ hl.window_rule({ match = { class = "hyprland-run" }, move = { "20", "monitor_h-1
 -- Katman kuralları: bildirim ve launcher animasyonları hızlı
 hl.layer_rule({ match = { namespace = "^(rofi)$" }, blur = true, ignore_alpha = 0.5 })
 hl.layer_rule({ match = { namespace = "^(notifications)$" }, blur = true, ignore_alpha = 0.5 })
+hl.layer_rule({ match = { namespace = "^(notifications)$" }, animation = "slide right" })
+hl.layer_rule({ match = { namespace = "^(waybar)$" }, animation = "slide top" })
