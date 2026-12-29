@@ -20,7 +20,7 @@ theme and the KDE apps you already use.
 |---|---|---|
 | Compositor | **Hyprland 0.56+** (Lua config, `.conf` is deprecated) | modular `hypr/*.lua` |
 | Wallpaper | **synced with KDE** | `hypr/scripts/wallpaper.sh` reads Plasma's config; changing it in Hyprland writes back to Plasma desktop + lock screen |
-| Bar | waybar | workspaces, media, weather, cpu/mem/temp, net, battery, audio, tray, power |
+| Bar | waybar | workspaces, now playing with a live sound wave, brightness/volume, clock/weather, cpu/mem/temp, net, tray, battery. Clicking a pill opens a panel that grows out of it (`waybar/panel.py`): calendar, weather, volume mixer, system, Wi-Fi, power |
 | Launcher | rofi 2 (native Wayland) | `Meta+R` |
 | Terminal | ghostty | Catppuccin Mocha, 78% opacity + blur, Konsole-style tab/split keys |
 | Lock / idle | hyprlock + hypridle | lock screen uses the KDE wallpaper too |
@@ -32,7 +32,7 @@ theme and the KDE apps you already use.
 | Secrets | Secret portal → **KWallet** (`xdg-desktop-portal/hyprland-portals.conf`) | Chromium-based browsers keep their cookies/passwords — no re-login when switching from Plasma |
 | Settings | `Meta+I` rofi menu (`hypr/scripts/settings.sh`) | display layout, per-output refresh rate and Waybar visibility first; wallpaper, border colour, gaps, blur, animations, keyboard layout, power profile, edit configs, sync to dotfiles |
 
-Look: blue→sky gradient borders, 12px gaps, rounding 10, light blur.
+Look: gradient borders taken from the wallpaper, 12px gaps, rounding 10, light blur.
 
 ## Install
 
@@ -109,6 +109,11 @@ Plasma is the single source of truth. `hypr/scripts/wallpaper.sh`:
 - `set <file>` — writes Plasma desktop (`plasma-apply-wallpaperimage` if Plasma is running, else `kwriteconfig6`) + lock screen, then hyprpaper
 - `pick` — rofi picker over `~/Pictures/Wallpapers` and `/usr/share/wallpapers/cachyos-wallpapers`
 
+`apply`, `set` and the picker preview also colour the borders: `wallpaper-colors.py` finds the two main hues of
+the image and `border-color.sh` writes them to Hyprland, hyprlock, mako, rofi and ghostty (Waybar reads them from
+`lookandfeel.lua`). A colour picked by hand in `Meta+I` → Border colour is remembered for that wallpaper;
+"From wallpaper" goes back to the automatic one.
+
 Change the wallpaper in Plasma → Hyprland picks it up on next login. Change it in Hyprland → Plasma has it immediately.
 
 ## Layout
@@ -116,7 +121,7 @@ Change the wallpaper in Plasma → Hyprland picks it up on next login. Change it
 ```
 hypr/         hyprland.lua (entry) → monitors, environment, input, lookandfeel, rules, keybinds, autostart
               hyprlock.conf, hypridle.conf, scripts/{wallpaper,powermenu}.sh
-waybar/       config, style.css, mediaplayer.py, modules/
+waybar/       config, style.css, panel.py, mediaplayer.py, weather.py, scripts/
 rofi/  ghostty/  mako/
 autostart/    blueman.desktop with NotShowIn=KDE (no duplicate tray icon in Plasma)
 xdg-desktop-portal/  hyprland-portals.conf — Secret → kwallet, FileChooser → kde
@@ -124,7 +129,7 @@ install.sh
 ```
 
 Things you may want to edit: `hypr/monitors.lua` (my laptop panel is eDP-1 1920×1200; the empty-output rule covers everything else),
-`waybar/config` weather city, `hypr/keybinds.lua` terminal.
+weather city in the weather panel, `hypr/keybinds.lua` terminal.
 
 ## Credits
 Old config this grew from: my previous Hyprland dotfiles (hyprlang era). Hyprland wiki for the Lua API.

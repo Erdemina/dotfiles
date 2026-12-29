@@ -75,5 +75,7 @@ hl.layer_rule({ match = { namespace = "^(rofi)$" }, blur = true, ignore_alpha = 
 hl.layer_rule({ match = { namespace = "^(notifications)$" }, blur = true, ignore_alpha = 0.5 })
 hl.layer_rule({ match = { namespace = "^(notifications)$" }, animation = "slide right" })
 hl.layer_rule({ match = { namespace = "^(waybar)$" }, animation = "slide top" })
+-- Çubuğun altından uzayan panel kendi animasyonunu çizer (waybar/panel.py)
+hl.layer_rule({ match = { namespace = "^(waybar-panel)$" }, no_anim = true })
 -- Ekran görüntüsü: donuk ekran ve seçim katmanı animasyonsuz (yoksa ekran büyüyüp küçülür)
 hl.layer_rule({ match = { namespace = "^(screen-freeze|selection)$" }, no_anim = true })

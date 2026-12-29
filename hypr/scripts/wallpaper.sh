@@ -11,6 +11,7 @@ APPLETSRC="$HOME/.config/plasma-org.kde.plasma.desktop-appletsrc"
 LOCKRC="$HOME/.config/kscreenlockerrc"
 HYPRPAPER_CONF="$HOME/.config/hypr/hyprpaper.conf"
 FALLBACK="/usr/share/wallpapers/cachyos-wallpapers/north.png"
+COLOR="$(dirname "$(realpath "$0")")/border-color.sh"
 WALL_DIRS=("$HOME/Pictures/Wallpapers" "/usr/share/wallpapers/cachyos-wallpapers")
 
 # Küçük INI okuyucu: kconfig'in iç içe [A][B][C] grup başlıklarını tek anahtar olarak tutar
@@ -108,13 +109,14 @@ apply_kde() {
 
 case "${1:-}" in
     current) current ;;
-    apply)   apply_hypr "$(current)" ;;
+    apply)   img="$(current)"; apply_hypr "$img"; "$COLOR" auto "$img" ;;
     set)
         img="$(realpath -e "${2:?dosya gerekli}")" || exit 1
         apply_kde "$img"
         if [ -n "${HYPRLAND_INSTANCE_SIGNATURE:-}" ]; then apply_hypr "$img"; fi
+        "$COLOR" auto "$img"      # kenarlık rengi duvar kağıdından
         ;;
-    preview) preview_hypr "$(realpath -e "${2:?}")" ;;
+    preview) img="$(realpath -e "${2:?}")" || exit 1; preview_hypr "$img"; "$COLOR" preview "$img" ;;
 
     pick)
         # Küçük resim ızgarası (GTK, wallpaper-picker.py): gezerken canlı önizleme, Enter/tık kalıcı, Esc eskiye döner
@@ -128,7 +130,7 @@ case "${1:-}" in
             trap 'hyprctl dispatch "hl.dsp.focus({ workspace = $prev })" >/dev/null' EXIT
         fi
         # HL_INITIAL_WORKSPACE_TOKEN: Hyprland pencereyi keybind'in basıldığı alana yerleştirirdi → sil ki boş alana açılsın
-        env -u HL_INITIAL_WORKSPACE_TOKEN "$(dirname "$0")/wallpaper-picker.py" "$cur" "${files[@]}" || preview_hypr "$cur"   # vazgeçildi → eskisi
+        env -u HL_INITIAL_WORKSPACE_TOKEN "$(dirname "$0")/wallpaper-picker.py" "$cur" "${files[@]}" || { preview_hypr "$cur"; hyprctl reload >/dev/null; }   # vazgeçildi → eski resim ve eski renk
         ;;
 
     *) echo "kullanım: $0 current|apply|set <dosya>|pick|preview <dosya>"; exit 1 ;;

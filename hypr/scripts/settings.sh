@@ -22,7 +22,7 @@ notify() { command -v notify-send >/dev/null && notify-send -a "Hyprland Setting
 restart_waybar() { pkill -x waybar; pkill -f "$WB/mediaplayer.py"; pkill -f "$S/workspaces.py"; setsid waybar >/dev/null 2>&1 & }
 waybar_font() { grep -m1 -oE 'font-size: [0-9]+px' "$WB/style.css" | grep -oE '[0-9]+'; }
 
-# Kenarlık renk ön ayarları "Ad (c1→c2)" — gradyan c1→c2; c1 ayrıca mako/rofi/ghostty/waybar vurgu rengi olur
+# Kenarlık renk ön ayarları "Ad (c1→c2)" — gradyan c1→c2; c1 ayrıca vurgu rengidir (border-color.sh)
 BORDER_PRESETS=(
     'Blue (89b4fa→74c7ec)'
     'Sapphire (74c7ec→89dceb)'
@@ -119,17 +119,16 @@ case "$choice" in
     *"Border colour"*)
         # GTK seçici (border-picker.py): gezerken canlı önizleme (hyprctl eval), Enter/tık kalıcı, Esc eskiye döner
         cur="$(grep -m1 -oE 'active_border\s*=\s*\{ colors = \{ "rgba\([0-9a-f]{6}ee\)", "rgba\([0-9a-f]{6}' "$H/lookandfeel.lua" | grep -oE '[0-9a-f]{6}' | paste -sd '→')"
-        c="$("$S/border-picker.py" "$cur" "${BORDER_PRESETS[@]}")" || continue
-        a="${c#*(}"; a="${a%)*}"; c1="${a%→*}"; c2="${a#*→}"
-        sed -i -E "s|(active_border\s*=\s*\{ colors = \{ \"rgba\()[0-9a-f]{6}(ee\)\", \"rgba\()[0-9a-f]{6}|\1$c1\2$c2|" "$H/lookandfeel.lua"
-        sed -i -E "s|(border_active\s*=\s*\{ colors = \{ \"rgba\()[0-9a-f]{6}(ee\)\", \"rgba\()[0-9a-f]{6}|\1$c1\2$c2|" "$H/lookandfeel.lua"
-        sed -i -E "s|(outer_color = rgba\()[0-9a-f]{6}|\1$c1|; s|(check_color = rgba\()[0-9a-f]{6}|\1$c2|" "$H/hyprlock.conf"
-        sed -i -E "0,/border-color=#[0-9a-f]{6}/s|border-color=#[0-9a-f]{6}|border-color=#$c1|; s|^(progress-color=over #)[0-9a-f]{6}|\1$c1|" "$HOME/.config/mako/config"
-        sed -i -E "/#custom-power \{/,/\}/ s|^(\\s*)color: #[0-9a-f]{6}|\\1color: #$c1|" "$WB/style.css"
-        sed -i -E "/#workspaces button.active \{/,/\}/ s|linear-gradient\([0-9]+deg, #[0-9a-f]{6}, #[0-9a-f]{6}\)|linear-gradient(120deg, #$c1, #$c2)|" "$WB/style.css"   # aktif çalışma alanı karesi
-        sed -i -E "s|^(cursor-color\s*=\s*)#[0-9a-f]{6}|\1#$c1|; s|^(selection-foreground\s*=\s*)#[0-9a-f]{6}|\1#$c1|; s|^(split-divider-color\s*=\s*)#[0-9a-f]{6}|\1#$c1|" "$HOME/.config/ghostty/config"
-        sed -i -E "s|^(\s*w-border-color:\s*)#[0-9a-fA-F]{6}|\1#$c1|; s|^(\s*hl-color:\s*)#[0-9a-fA-F]{6}|\1#$c1|; s|^(\s*hl-bg-color:\s*)#[0-9a-fA-F]{6}|\1#$c1|" "$HOME/.config/rofi/config.rasi"
-        makoctl reload 2>/dev/null; restart_waybar
+        wp="$("$S/wallpaper-colors.py" "$("$S/wallpaper.sh" current)")"
+        c="$("$S/border-picker.py" "$cur" ${wp:+"From wallpaper (${wp/ /→})"} "${BORDER_PRESETS[@]}")" || continue
+        wall="$("$S/wallpaper.sh" current)"
+        if [ "${c%% (*}" = "From wallpaper" ]; then
+            "$S/border-color.sh" forget "$wall"; "$S/border-color.sh" auto "$wall"
+        else   # elle seçim bu duvar kağıdı için saklanır; başka duvar kağıdına geçince o resmin rengi gelir
+            a="${c#*(}"; a="${a%)*}"
+            "$S/border-color.sh" set "${a%→*}" "${a#*→}"
+            "$S/border-color.sh" remember "$wall" "${a%→*}" "${a#*→}"
+        fi
         notify "Border colour: $c" ;;
 
     *Gaps*)

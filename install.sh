@@ -48,7 +48,7 @@ PACKAGES=(
     # KDE apps reused inside Hyprland
     spectacle dolphin konsole polkit-kde-agent kde-cli-tools plasma-integration capitaine-cursors
     # fonts + python for waybar media module
-    ttf-jetbrains-mono-nerd otf-font-awesome noto-fonts noto-fonts-emoji python-gobject python-cairo gtk-layer-shell
+    ttf-jetbrains-mono-nerd otf-font-awesome noto-fonts noto-fonts-emoji python-gobject python-cairo python-numpy gtk-layer-shell libpulse
 )
 if [ "$PKGS" = 1 ]; then
     c "Installing packages (sudo)"
@@ -81,7 +81,7 @@ ok "$CFG/autostart/blueman.desktop"
 run mkdir -p "$CFG/xdg-desktop-portal"
 run cp "$REPO/xdg-desktop-portal/hyprland-portals.conf" "$CFG/xdg-desktop-portal/"   # Secret portal → KWallet (Chromium logins survive)
 ok "$CFG/xdg-desktop-portal/hyprland-portals.conf"
-run chmod +x "$CFG/hypr/scripts/"*.sh "$CFG/waybar/mediaplayer.py" "$CFG/waybar/modules/"*.sh 2>/dev/null || true
+run chmod +x "$CFG/hypr/scripts/"*.sh "$CFG/hypr/scripts/"*.py "$CFG/waybar/"*.py "$CFG/waybar/scripts/"*.sh 2>/dev/null || true
 
 # ── 3. keyboard layout from the system (localectl) ───────────────────────
 LAYOUT="$(localectl status 2>/dev/null | awk -F': ' '/X11 Layout/ {print $2}')"

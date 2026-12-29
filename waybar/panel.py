@@ -1,0 +1,1372 @@
+#!/usr/bin/env python3
+"""Waybar'ın altından uzayan paneller: balonun tıklanan bölümü aşağı doğru büyür.
+
+  panel.py toggle calendar|weather|levels|system|network|power    aç / kapat (süreç yoksa başlatır)
+  panel.py daemon                                         arka plan süreci
+
+Kapatma: Esc, dışarı tıklama ya da aynı modüle yeniden tıklama. Başka modüle tıklayınca panel oraya kayar.
+Waybar balonların yerini söylemez; bu yüzden çubuğun resmi alınır ve imlecin altındaki balon renginden bulunur.
+"""
+import os
+import socket
+import sys
+
+SOCK = os.path.join(os.environ.get("XDG_RUNTIME_DIR", "/tmp"), "waybar-panel.sock")
+NAMES = ("calendar", "weather", "levels", "system", "network", "power")
+
+
+def client(name):
+    """Hızlı yol: GTK yüklenmeden çalışan sürece haber verir."""
+    s = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)
+    try:
+        s.sendto(name.encode(), SOCK)
+        return True
+    except OSError:
+        return False
+
+
+if __name__ == "__main__":
+    if len(sys.argv) == 3 and sys.argv[1] == "toggle" and sys.argv[2] in NAMES:
+        if client(sys.argv[2]):
+            sys.exit(0)
+        if os.fork():
+            sys.exit(0)
+        os.setsid()
+        null = os.open(os.devnull, os.O_RDWR)
+        for fd in (0, 1, 2):
+            os.dup2(null, fd)
+    elif sys.argv[1:] != ["daemon"]:
+        print(__doc__); sys.exit(2)
+
+import calendar  # noqa: E402
+import datetime  # noqa: E402
+import glob  # noqa: E402
+import json  # noqa: E402
+import locale  # noqa: E402
+import math  # noqa: E402
+import re  # noqa: E402
+import subprocess  # noqa: E402
+import threading  # noqa: E402
+from collections import deque  # noqa: E402
+
+import cairo  # noqa: E402
+import gi  # noqa: E402
+gi.require_version("Gtk", "3.0")
+gi.require_version("Gdk", "3.0")
+gi.require_version("GtkLayerShell", "0.1")
+from gi.repository import Gdk, GLib, Gtk, GtkLayerShell, Pango  # noqa: E402
+
+locale.setlocale(locale.LC_TIME, "C")          # çubuktaki saat gibi İngilizce ay ve gün adları
+sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
+import weather  # noqa: E402
+
+BG = (0x1e, 0x1e, 0x1e)            # style.css'teki balon rengi ile aynı olmalı
+PAD, RADIUS, FLARE, NECK = 16, 18, 8, 8
+OPEN_MS, CLOSE_MS = 300, 180
+NOWHERE = cairo.Region(cairo.RectangleInt(0, 0, 1, 1))     # tıklama almaz; GTK boş bölgeyi "her yer" sayar
+CSS = """
+* { font-family: "JetBrainsMono Nerd Font"; font-size: 12px; color: #cdd6f4; text-shadow: none; box-shadow: none; outline: none; }
+window { background: transparent; }
+.big { font-size: 30px; font-weight: 800; }
+.head { font-size: 14px; font-weight: 800; }
+.dim { color: #7f849c; }
+.small { font-size: 11px; }
+.accent { color: #%(c1)s; }
+.hot { color: #f38ba8; }
+.icon { font-size: 16px; }
+button { background: none; border: none; border-radius: 10px; padding: 5px 9px; min-height: 0; min-width: 0; transition: background 120ms; }
+button:hover { background: #2c2c2c; }
+button.fill { background: #292929; }
+button.fill:hover { background: #343434; }
+button.on, button.on:hover { background: #%(c1)s; }
+button.on, button.on * { color: #11111b; font-weight: 800; }
+button.city { padding: 5px 20px; }
+button.cross, button.cross:hover { padding: 2px 5px; background: none; }
+button.cross * { font-size: 10px; }
+button.cross:hover * { color: #f38ba8; }
+.day { min-width: 34px; min-height: 28px; border-radius: 10px; }
+.day.today { background: #%(c1)s; color: #11111b; font-weight: 800; }
+.day.other { color: #50535f; }
+.day.weekend { color: #a6adc8; }
+entry { background: #292929; border: none; border-radius: 10px; padding: 5px 10px; min-height: 0; caret-color: #%(c1)s; }
+entry selection { background: #%(c1)s; color: #11111b; }
+scale { padding: 6px 0; }
+scale trough { background: #353535; border: none; border-radius: 6px; min-height: 8px; }
+scale highlight { background: linear-gradient(90deg, #%(c1)s, #%(c2)s); border: none; border-radius: 6px; }
+scale slider { background: #ffffff; border: none; border-radius: 9px; min-width: 14px; min-height: 14px; margin: -4px; }
+scale.muted highlight { background: #5a5d6b; }
+separator { background: #333333; min-height: 1px; }
+"""
+
+
+# ── yardımcılar ──────────────────────────────────────────────────────────
+def hypr(command):
+    s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    s.settimeout(1)
+    s.connect("%s/hypr/%s/.socket.sock" % (os.environ["XDG_RUNTIME_DIR"], os.environ["HYPRLAND_INSTANCE_SIGNATURE"]))
+    s.sendall(b"j/" + command.encode())
+    out = b""
+    while chunk := s.recv(8192):
+        out += chunk
+    s.close()
+    return json.loads(out)
+
+
+def border_colours():
+    try:
+        with open(os.path.expanduser("~/.config/hypr/lookandfeel.lua")) as f:
+            return re.search(r'active_border\s*=\s*\{ colors = \{ "rgba\((\w{6})\w\w\)", "rgba\((\w{6})', f.read()).groups()
+    except (OSError, AttributeError):
+        return "89b4fa", "74c7ec"
+
+
+def rgb(hex_colour):
+    return tuple(int(hex_colour[i:i + 2], 16) / 255 for i in (0, 2, 4))
+
+
+def read(path, default=""):
+    try:
+        with open(path) as f:
+            return f.read().strip()
+    except OSError:
+        return default
+
+
+def output(*cmd):
+    try:
+        return subprocess.run(cmd, capture_output=True, text=True, timeout=4).stdout
+    except (OSError, subprocess.SubprocessError):
+        return ""
+
+
+def nmcli(*args, timeout=10):
+    """(başarılı mı, çıktı ya da hata metni)"""
+    r = subprocess.run(["nmcli", *args], capture_output=True, text=True, timeout=timeout, stdin=subprocess.DEVNULL, env={**os.environ, "LC_ALL": "C"})
+    return r.returncode == 0, (r.stdout if r.returncode == 0 else r.stderr or r.stdout).strip()
+
+
+def fields(line):
+    """nmcli -t satırı: ':' ayırır, değerdeki ':' ve '\\' önünde '\\' vardır"""
+    return [re.sub(r"\\(.)", r"\1", f) for f in re.findall(r"((?:\\.|[^:\\])*)(?::|$)", line)][:line.replace("\\:", "").count(":") + 1]
+
+
+def speed(rate):
+    for unit in ("B", "kB", "MB", "GB"):
+        if rate < 1000 or unit == "GB":
+            return ("%.0f %s/s" if unit == "B" or rate >= 100 else "%.1f %s/s") % (rate, unit)
+        rate /= 1000
+
+
+def spawn(*cmd):
+    subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+
+
+def in_thread(work, done):
+    """work() arka planda çalışır, sonucu done(sonuç) ile arayüze verilir."""
+    def run():
+        try:
+            result = work()
+        except Exception as e:                                       # ağ ya da araç hatası arayüzü durdurmasın
+            result = e
+        GLib.idle_add(done, result)
+    threading.Thread(target=run, daemon=True).start()
+
+
+def label(text="", *classes, x=0.0, **props):
+    w = Gtk.Label(label=text, xalign=x, **props)
+    for c in classes:
+        w.get_style_context().add_class(c)
+    return w
+
+
+def button(text, on_click, *classes, **props):
+    w = Gtk.Button(label=text, **props)
+    for c in classes:
+        w.get_style_context().add_class(c)
+    w.connect("clicked", lambda *_: on_click())
+    return w
+
+
+def mark(widget, name, on):
+    ctx = widget.get_style_context()
+    (ctx.add_class if on else ctx.remove_class)(name)
+
+
+def row(*widgets, spacing=8, expand=None, **props):
+    box = Gtk.Box(spacing=spacing, **props)
+    for w in widgets:
+        box.pack_start(w, w is expand, w is expand, 0)
+    return box
+
+
+def clear(box):
+    for w in box.get_children():
+        w.destroy()
+
+
+def find_pill(monitor, bar, cursor_x):
+    """İmlecin altındaki bölüm ve balonu: (bölüm sol, sağ, üst, alt, balon sol, sağ), ekrana göre."""
+    ppm = subprocess.run(["grim", "-s", "1", "-t", "ppm", "-g", "%d,%d %dx%d" % (bar["x"], bar["y"], bar["w"], bar["h"]), "-"],
+                         capture_output=True, timeout=2).stdout
+    ox, oy = bar["x"] - monitor["x"], bar["y"] - monitor["y"]
+    found = pill_in(ppm, int(cursor_x - bar["x"]))
+    if not found:
+        x = cursor_x - monitor["x"]
+        return x - 50, x + 50, oy + 6, oy + bar["h"] - 6, x - 50, x + 50
+    l, r, t, b, pl, pr = found
+    return ox + l, ox + r, oy + t, oy + b, ox + pl, ox + pr
+
+
+def pill_in(ppm, x):
+    import numpy as np
+    m = re.match(rb"P6\s+(\d+)\s+(\d+)\s+255\s", ppm)
+    if not m:
+        return None
+    w, h = int(m.group(1)), int(m.group(2))
+    img = np.frombuffer(ppm, np.uint8, w * h * 3, m.end()).reshape(h, w, 3).astype(int)
+    same = (np.abs(img - np.array(BG)).max(axis=2) <= 2)
+    solid = same.sum(axis=0) >= 4                         # yazının altında da balon rengi kalır
+    if not 0 <= x < w:
+        return None
+    if not solid[x]:
+        near = [i for d in range(1, 12) for i in (x - d, x + d) if 0 <= i < w and solid[i]]
+        if not near:
+            return None
+        x = near[0]
+    # Gruptaki ince ayırıcı çizgi (1-2 px) balonu bölmez; balonların arası daha geniştir
+    l = r = x
+    while l > 0 and solid[max(0, l - 3):l].any():
+        l -= 1
+    while r < w - 1 and solid[r + 1:r + 4].any():
+        r += 1
+    rows = np.flatnonzero(same[:, l:r + 1].sum(axis=1) >= (r - l) * 0.3)
+    if r - l < 20 or not len(rows):
+        return None
+    # Alt kenar üstün simetriği: panel açıkken balonun altı panele bitişiktir, ölçülemez
+    top, right = int(rows[0]), r + 1
+    # Gruptaki ayırıcı çizgiler (style.css: #333333) bölümleri verir
+    inside = img[top + 3:h - top - 3]
+    lines = np.flatnonzero((np.abs(inside - 0x33).max(axis=2) <= 3).mean(axis=0) > 0.9)
+    before, after = lines[(lines > l) & (lines <= x)], lines[(lines > x) & (lines < r)]
+    return (int(before[-1]) if len(before) else l, int(after[0]) if len(after) else right, top, h - top, l, right)
+
+
+# ── sayfalar ─────────────────────────────────────────────────────────────
+class Page(Gtk.Box):
+    WIDTH = 320
+
+    def __init__(self, panel):
+        super().__init__(orientation=Gtk.Orientation.VERTICAL, spacing=10)
+        self.panel, self.timers, self.procs, self.alive = panel, [], [], True
+        self.build()
+        self.show_all()
+
+    def every(self, ms, func):
+        self.timers.append(GLib.timeout_add(ms, func))
+
+    def add_all(self, *widgets):
+        for w in widgets:
+            self.pack_start(w, False, False, 0)
+
+    def close(self):
+        self.alive = False
+        for t in self.timers:
+            GLib.source_remove(t)
+        for p in self.procs:
+            p.kill()
+            p.wait()
+
+    def later(self, work, done):
+        in_thread(work, lambda r: self.alive and done(r) and False)
+
+
+class Calendar(Page):
+    WIDTH = 300
+
+    def build(self):
+        self.clock, self.date = label("", "big"), label("", "dim")
+        self.month_btn = button("", self.go_today, "head")
+        self.grid = Gtk.Grid(column_homogeneous=True, row_spacing=2)
+        head = row(self.month_btn, spacing=0)
+        head.pack_end(button("󰅂", lambda: self.move(1), "icon"), False, False, 0)
+        head.pack_end(button("󰅁", lambda: self.move(-1), "icon"), False, False, 0)
+        self.add_all(row(self.clock), self.date, Gtk.Separator(), head)
+        area = Gtk.EventBox(visible_window=False)
+        area.add(self.grid)
+        area.add_events(Gdk.EventMask.SCROLL_MASK | Gdk.EventMask.SMOOTH_SCROLL_MASK)
+        area.connect("scroll-event", self.on_scroll)
+        self.pack_start(area, False, False, 0)
+        self.scrolled, self.today = 0.0, None
+        self.tick()
+        self.every(1000, self.tick)
+
+    def tick(self):
+        now = datetime.datetime.now()
+        self.clock.set_text(now.strftime("%H:%M"))
+        if now.date() != self.today:
+            self.today = now.date()
+            self.date.set_text("%s, %d %s · week %d" % (now.strftime("%A"), now.day, now.strftime("%B %Y"), now.isocalendar()[1]))
+            self.go_today()
+        return True
+
+    def go_today(self):
+        self.year, self.month = self.today.year, self.today.month
+        self.fill()
+
+    def move(self, step):
+        n = self.year * 12 + self.month - 1 + step
+        self.year, self.month = n // 12, n % 12 + 1
+        self.fill()
+
+    def on_scroll(self, _w, e):
+        ok, _dx, dy = e.get_scroll_deltas()
+        self.scrolled += dy if ok else {Gdk.ScrollDirection.UP: -1, Gdk.ScrollDirection.DOWN: 1}.get(e.direction, 0)
+        if abs(self.scrolled) >= 1:
+            self.move(1 if self.scrolled > 0 else -1)
+            self.scrolled = 0.0
+        return True
+
+    def fill(self):
+        self.month_btn.set_label("%s %d" % (calendar.month_name[self.month], self.year))
+        clear(self.grid)
+        for i, d in enumerate(("Mo", "Tu", "We", "Th", "Fr", "Sa", "Su")):
+            self.grid.attach(label(d, "dim", "small", x=0.5), i, 0, 1, 1)
+        first = datetime.date(self.year, self.month, 1)
+        start = first - datetime.timedelta(days=first.weekday())
+        for i in range(42):                              # hep 6 hafta: ay değişince panel zıplamaz
+            d = start + datetime.timedelta(days=i)
+            w = label(str(d.day), "day", x=0.5)
+            mark(w, "other", d.month != self.month)
+            mark(w, "weekend", d.month == self.month and i % 7 > 4)
+            mark(w, "today", d == self.today)
+            self.grid.attach(w, i % 7, i // 7 + 1, 1, 1)
+        self.grid.show_all()
+
+
+class Weather(Page):
+    WIDTH = 380
+
+    def build(self):
+        self.state = weather.load()
+        self.entry = Gtk.Entry(placeholder_text="Add a city…", hexpand=True)
+        self.entry.connect("activate", lambda *_: self.search())
+        self.results = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+        self.places = Gtk.FlowBox(selection_mode=Gtk.SelectionMode.NONE, max_children_per_line=6, column_spacing=4, row_spacing=4)
+        self.now = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+        chips = row(label("In the bar", "dim", "small"), spacing=6)
+        for key, name in weather.FIELDS.items():
+            chip = button(name, lambda k=key: self.toggle_field(k), "fill")
+            mark(chip, "on", key in self.state["show"])
+            chip.key = key
+            chips.pack_start(chip, False, False, 0)
+        self.chips = chips.get_children()[1:]
+        self.add_all(self.places, self.now, Gtk.Separator(), chips,
+                     row(self.entry, button("󰍉", self.search, "fill", "icon"), expand=self.entry), self.results)
+        self.now.pack_start(label("Loading…", "dim"), False, False, 0)
+        self.fill_places()
+        self.fetch()
+
+    def save(self):
+        weather.save(self.state)
+        spawn("pkill", "-RTMIN+11", "-x", "waybar")
+
+    def toggle_field(self, key):
+        self.state["show"] = [k for k in weather.FIELDS if (k in self.state["show"]) != (k == key)]
+        for c in self.chips:
+            mark(c, "on", c.key in self.state["show"])
+        self.save()
+
+    def fill_places(self):
+        clear(self.places)
+        many = len(self.state["places"]) > 1
+        for i, p in enumerate(self.state["places"]):
+            here = i == self.state["current"]
+            b = button(p["name"], lambda i=i: self.select(i), "fill", "city")
+            mark(b, "on", here)
+            self.places.add(self.with_cross(b, lambda i=i: self.remove_place(i), here) if many else b)
+        self.places.show_all()
+
+    @staticmethod
+    def with_cross(chip, on_remove, light):
+        """Silme çarpısı yalnız fare şehrin üstündeyken görünür; yeri hazırdır, düğme genişlemez."""
+        cross = button("󰅖", on_remove, "cross", halign=Gtk.Align.END, valign=Gtk.Align.CENTER, opacity=0)
+        mark(cross, "on", light)
+        over, area = Gtk.Overlay(), Gtk.EventBox()
+        over.add(chip)
+        over.add_overlay(cross)
+        area.add(over)
+        area.add_events(Gdk.EventMask.ENTER_NOTIFY_MASK | Gdk.EventMask.LEAVE_NOTIFY_MASK)
+        area.connect("enter-notify-event", lambda *_: cross.set_opacity(1))
+        area.connect("leave-notify-event", lambda _w, e: e.detail == Gdk.NotifyType.INFERIOR or cross.set_opacity(0))
+        return area
+
+    def select(self, i):
+        self.state["current"] = i
+        self.save(); self.fill_places(); self.fetch()
+
+    def remove_place(self, i):
+        del self.state["places"][i]
+        cur = self.state["current"]
+        self.state["current"] = min(cur - (i < cur), len(self.state["places"]) - 1)
+        self.save(); self.fill_places(); self.fetch()
+
+    def search(self):
+        text = self.entry.get_text().strip()
+        if len(text) > 1:
+            self.message("Searching…")
+            self.later(lambda: weather.search(text), self.show_results)
+
+    def message(self, text):
+        clear(self.results)
+        self.results.pack_start(label(text, "dim"), False, False, 0)
+        self.results.show_all()
+        self.panel.fit()
+
+    def show_results(self, found):
+        if isinstance(found, Exception):
+            return self.message("No connection to the weather service")
+        if not found:
+            return self.message("No such city")
+        clear(self.results)
+        for p in found:
+            b = button("", lambda p=p: self.add_place(p))
+            b.remove(b.get_child())
+            b.add(row(label(p["name"]), label(p["region"], "dim", "small", ellipsize=Pango.EllipsizeMode.END)))
+            self.results.pack_start(b, False, False, 0)
+        self.results.show_all()
+        self.panel.fit()
+
+    def add_place(self, place):
+        places = self.state["places"]
+        same = [i for i, p in enumerate(places) if (p["lat"], p["lon"]) == (place["lat"], place["lon"])]
+        if not same:
+            places.append(place)
+        self.entry.set_text("")
+        clear(self.results)
+        self.select(same[0] if same else len(places) - 1)
+
+    def fetch(self):
+        place = self.state["places"][self.state["current"]]
+        self.later(lambda: weather.forecast(place), lambda d: self.show_now(place, d))
+
+    def show_now(self, place, data):
+        if place != self.state["places"][self.state["current"]]:
+            return                                       # bu arada başka şehir seçildi
+        clear(self.now)
+        if not data or isinstance(data, Exception):
+            self.now.pack_start(label("No connection to the weather service", "dim"), False, False, 0)
+        else:
+            c, h, d = data["current"], data["hourly"], data["daily"]
+            icon, text = weather.describe(c["weather_code"], c["is_day"])
+            facts = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2, valign=Gtk.Align.CENTER)
+            facts.pack_start(label(text, "head"), False, False, 0)
+            facts.pack_start(label("Feels %d° · 󰖎 %d%% · 󰖝 %d km/h" % (round(c["apparent_temperature"]), c["relative_humidity_2m"],
+                                                                         round(c["wind_speed_10m"])), "dim", "small"), False, False, 0)
+            self.now.pack_start(row(label(icon, "big"), label("%d°" % round(c["temperature_2m"]), "big"), facts, spacing=12), False, False, 0)
+            hours = Gtk.Box(homogeneous=True)
+            for i in list(weather.next_hours(data, 22))[::3]:
+                hours.pack_start(self.column(h["time"][i][11:16], weather.describe(h["weather_code"][i], h["is_day"][i])[0],
+                                             "%d°" % round(h["temperature_2m"][i]), h["precipitation_probability"][i]), True, True, 0)
+            days = Gtk.Box(homogeneous=True)
+            for i, day in enumerate(d["time"]):
+                days.pack_start(self.column("Today" if i == 0 else datetime.date.fromisoformat(day).strftime("%a"),
+                                            weather.describe(d["weather_code"][i])[0],
+                                            "%d°/%d°" % (round(d["temperature_2m_max"][i]), round(d["temperature_2m_min"][i])),
+                                            d["precipitation_probability_max"][i]), True, True, 0)
+            for w in (hours, Gtk.Separator(), days):
+                self.now.pack_start(w, False, False, 0)
+        self.now.show_all()
+        self.panel.fit()
+
+    @staticmethod
+    def column(top, icon, value, rain):
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=3)
+        for w in (label(top, "dim", "small", x=0.5), label(icon, "icon", x=0.5), label(value, "small", x=0.5),
+                  label("󰖗 %d%%" % rain if rain else " ", "accent", "small", x=0.5)):
+            box.pack_start(w, False, False, 0)
+        return box
+
+
+class Slider(Gtk.Box):
+    """Simge (tıkla: sustur) + ad + kaydırıcı + yüzde. Komutlar sıraya girmez, yalnız son değer gönderilir."""
+    def __init__(self, icon, name, top, command, on_icon=None, low=0):
+        super().__init__(orientation=Gtk.Orientation.VERTICAL, spacing=0)
+        self.command, self.running, self.next = command, None, None
+        self.icon = button(icon, on_icon or (lambda: None), "icon", valign=Gtk.Align.CENTER)
+        self.value = label("", "dim", "small", x=1.0, width_chars=5)
+        self.scale = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, low, top, 1)
+        self.scale.set_draw_value(False)
+        self.handler = self.scale.connect("value-changed", self.on_change)
+        col = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        self.name = label(name, "small", ellipsize=Pango.EllipsizeMode.END, max_width_chars=1, hexpand=True)
+        col.pack_start(row(self.name, self.value, expand=self.name), False, False, 0)
+        col.pack_start(self.scale, False, False, 0)
+        self.pack_start(row(self.icon, col, expand=col), False, False, 0)
+
+    def show_value(self, percent, icon=None, muted=False):
+        if icon:
+            self.icon.set_label(icon)
+        mark(self.scale, "muted", muted)
+        if not (self.running or self.scale.get_state_flags() & Gtk.StateFlags.ACTIVE):       # sürüklerken elden kaçmasın
+            with GObjectBlock(self.scale, self.handler):
+                self.scale.set_value(percent)
+            self.value.set_text("%d%%" % percent)
+
+    def on_change(self, scale):
+        self.next = round(scale.get_value())
+        self.value.set_text("%d%%" % self.next)
+        if not self.running:
+            self.send()
+
+    def send(self):
+        value, self.next = self.next, None
+        self.running = True
+
+        def done(_):
+            self.running = None
+            if self.next is not None:
+                self.send()
+        in_thread(lambda: output(*self.command(value)), done)
+
+
+class GObjectBlock:
+    def __init__(self, obj, handler):
+        self.obj, self.handler = obj, handler
+
+    def __enter__(self):
+        self.obj.handler_block(self.handler)
+
+    def __exit__(self, *_):
+        self.obj.handler_unblock(self.handler)
+
+
+class Levels(Page):
+    WIDTH = 360
+
+    def build(self):
+        self.light = Slider("󰃠", "Brightness", 100, lambda v: ("brightnessctl", "-q", "-c", "backlight", "set", "%d%%" % v), low=1)
+        self.out = Slider("󰕾", "Output", 150, lambda v: ("pactl", "set-sink-volume", "@DEFAULT_SINK@", "%d%%" % v),
+                          lambda: self.act("set-sink-mute", "@DEFAULT_SINK@", "toggle"))
+        self.mic = Slider("󰍬", "Microphone", 100, lambda v: ("pactl", "set-source-volume", "@DEFAULT_SOURCE@", "%d%%" % v),
+                          lambda: self.act("set-source-mute", "@DEFAULT_SOURCE@", "toggle"))
+        self.apps_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+        self.sinks_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+        self.apps, self.sinks, self.pending = {}, None, None
+        self.add_all(self.light, self.out, self.mic, self.sinks_box, Gtk.Separator(), label("Apps", "dim", "small"), self.apps_box)
+        self.refresh(first=True)
+        try:                                             # ses değişince pactl haber verir; sürekli sorgu yok
+            p = subprocess.Popen(["pactl", "subscribe"], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, env={**os.environ, "LC_ALL": "C"})
+            self.procs.append(p)
+            os.set_blocking(p.stdout.fileno(), False)
+            self.watch = GLib.io_add_watch(p.stdout.fileno(), GLib.IO_IN | GLib.IO_HUP, self.on_event)
+            self.timers.append(self.watch)
+        except OSError:
+            pass
+        self.every(1000, self.read_light)
+
+    def act(self, *args):
+        self.later(lambda: output("pactl", *args), lambda _: self.refresh())      # çıkış değişince her zaman olay gelmiyor
+
+    def on_event(self, fd, cond):
+        try:
+            data = os.read(fd, 65536)
+        except BlockingIOError:
+            return True
+        if not data:
+            self.every(2000, lambda: self.refresh() or True)          # ses sunucusu yeniden başladı: sorguyla devam et
+            self.timers.remove(self.watch)
+            return False
+        if any(b"client" not in line for line in data.splitlines()) and not self.pending:
+            self.pending = GLib.timeout_add(60, self.refresh_soon)
+            self.timers.append(self.pending)
+        return True
+
+    def refresh_soon(self):
+        self.timers.remove(self.pending)
+        self.pending = None
+        self.refresh()
+        return False
+
+    def read_light(self):
+        d = next(iter(glob.glob("/sys/class/backlight/*")), None)
+        if d:
+            self.light.show_value(round(int(read(d + "/brightness", "0")) * 100 / int(read(d + "/max_brightness", "1"))))
+        return True
+
+    @staticmethod
+    def query():
+        info = json.loads(output("pactl", "-f", "json", "info") or "{}")
+        return info, *(json.loads(output("pactl", "-f", "json", "list", kind) or "[]") for kind in ("sinks", "sources", "sink-inputs"))
+
+    def refresh(self, first=False):
+        if first:
+            self.read_light()
+            self.show_audio(self.query())
+        else:
+            self.later(self.query, self.show_audio)
+
+    @staticmethod
+    def percent(item):
+        return max((int(c["value_percent"].rstrip("%")) for c in item["volume"].values()), default=0)
+
+    def show_audio(self, result):
+        if isinstance(result, Exception):
+            return
+        info, sinks, sources, streams = result
+        for s in sinks:
+            if s["name"] == info.get("default_sink_name"):
+                self.out.show_value(self.percent(s), "󰝟" if s["mute"] else "󰕾", s["mute"])
+        for s in sources:
+            if s["name"] == info.get("default_source_name"):
+                self.mic.show_value(self.percent(s), "󰍭" if s["mute"] else "󰍬", s["mute"])
+        # Kablo takılı olmayan HDMI çıkışları listelenmez; tek çıkış varsa liste gerekmez
+        usable = [s for s in sinks if not s.get("ports") or any(p.get("availability") != "not available" for p in s["ports"])]
+        shown = [(s["name"], self.sink_name(s), s["name"] == info.get("default_sink_name")) for s in usable]
+        if shown != self.sinks:
+            self.sinks = shown
+            clear(self.sinks_box)
+            for name, text, here in shown if len(shown) > 1 else []:
+                self.sinks_box.pack_start(line_button(("󰄬  " if here else "    ") + text, lambda n=name: self.act("set-default-sink", n),
+                                                      "accent" if here else None), False, False, 0)
+            self.sinks_box.show_all()
+        ids = {s["index"] for s in streams}
+        for gone in set(self.apps) - ids:
+            self.apps.pop(gone).destroy()
+        for s in streams:
+            i, p = s["index"], s["properties"]
+            app, title = p.get("application.name") or p.get("media.name") or "Unknown", p.get("media.name", "")
+            if i not in self.apps:
+                self.apps[i] = AppSlider(i, self)
+                self.apps_box.pack_start(self.apps[i], False, False, 0)
+            self.apps[i].name.set_text(app if title in ("", app, "Playback", "audio stream") else "%s — %s" % (app, title))
+            self.apps[i].show_value(self.percent(s), "󰝟" if s["mute"] else "󰕾", s["mute"])
+            self.apps[i].show_outputs([x[:2] for x in shown], next((k["name"] for k in sinks if k["index"] == s["sink"]), None))
+        for w in self.apps_box.get_children():
+            if isinstance(w, Gtk.Label):
+                w.destroy()
+        if not self.apps:
+            self.apps_box.pack_start(label("No app is playing sound", "dim"), False, False, 0)
+        self.apps_box.show_all()
+        self.panel.fit()
+
+    @staticmethod
+    def sink_name(s):
+        port = next((p for p in s.get("ports", []) if p["name"] == s.get("active_port")), None)
+        nick = s.get("properties", {}).get("node.nick") or s["description"]
+        return "%s (%s)" % (port["description"], nick) if port and port["description"] not in nick else nick
+
+
+class AppSlider(Slider):
+    """Uygulamanın sesi; birden fazla çıkış varsa altında çıkış seçimi de olur."""
+    def __init__(self, stream, page):
+        i = str(stream)
+        super().__init__("󰕾", "", 150, lambda v: ("pactl", "set-sink-input-volume", i, "%d%%" % v),
+                         lambda: page.act("set-sink-input-mute", i, "toggle"))
+        self.move, self.page, self.shown, self.open = (lambda sink: page.act("move-sink-input", i, sink)), page, None, False
+        self.choice = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2, margin_start=34)
+        self.pack_start(self.choice, False, False, 0)
+
+    def show_outputs(self, sinks, here):
+        """sinks: [(ad, metin)], here: uygulamanın şu anki çıkışı"""
+        if (sinks, here, self.open) == self.shown:
+            return
+        self.shown = sinks, here, self.open
+        clear(self.choice)
+        if len(sinks) > 1:
+            text = dict(sinks).get(here, "Other output")
+            self.choice.pack_start(line_button("󰓃  %s  %s" % (text, "󰅃" if self.open else "󰅀"), self.flip, "dim"), False, False, 0)
+            for name, text in sinks if self.open else []:
+                self.choice.pack_start(line_button(("󰄬  " if name == here else "    ") + text, lambda n=name: self.pick(n),
+                                                   "accent" if name == here else None), False, False, 0)
+        self.choice.show_all()
+
+    def flip(self):
+        self.open = not self.open
+        self.show_outputs(*self.shown[:2])
+        self.page.panel.fit()
+
+    def pick(self, sink):
+        self.move(sink)
+        self.flip()
+
+
+def line_button(text, on_click, cls=None):
+    b = button(text, on_click)
+    b.get_child().set_xalign(0)
+    b.get_child().set_ellipsize(Pango.EllipsizeMode.END)
+    b.get_child().get_style_context().add_class("small")
+    if cls:
+        mark(b.get_child(), cls, True)
+    return b
+
+
+class Graph(Gtk.DrawingArea):
+    def __init__(self, colour):
+        super().__init__()
+        self.set_size_request(-1, 46)
+        self.data, self.colour, self.top = deque(maxlen=60), colour, 100
+        self.connect("draw", self.on_draw)
+
+    def push(self, value):
+        self.data.append(value)
+        self.queue_draw()
+
+    def on_draw(self, _w, cr):
+        w, h = self.get_allocated_width(), self.get_allocated_height()
+        cr.set_source_rgb(0.16, 0.16, 0.16)
+        rounded(cr, 0, 0, w, h, 8)
+        cr.fill_preserve()
+        cr.clip()
+        if len(self.data) < 2:
+            return
+        step = w / (self.data.maxlen - 1)
+        pts = [(w - (len(self.data) - 1 - i) * step, h - 2 - v / self.top * (h - 6)) for i, v in enumerate(self.data)]
+        cr.move_to(*pts[0])
+        for p in pts[1:]:
+            cr.line_to(*p)
+        line = cr.copy_path()
+        cr.line_to(w, h); cr.line_to(pts[0][0], h); cr.close_path()
+        cr.set_source_rgba(*self.colour, 0.18)
+        cr.fill()
+        cr.append_path(line)
+        cr.set_source_rgb(*self.colour)
+        cr.set_line_width(1.6)
+        cr.stroke()
+
+
+def rounded(cr, x, y, w, h, r):
+    cr.new_sub_path()
+    cr.arc(x + w - r, y + r, r, -math.pi / 2, 0)
+    cr.arc(x + w - r, y + h - r, r, 0, math.pi / 2)
+    cr.arc(x + r, y + h - r, r, math.pi / 2, math.pi)
+    cr.arc(x + r, y + r, r, math.pi, 1.5 * math.pi)
+    cr.close_path()
+
+
+class System(Page):
+    WIDTH = 360
+    SENSORS = {"coretemp": "CPU", "k10temp": "CPU", "nvme": "SSD", "iwlwifi_1": "Wi-Fi", "amdgpu": "GPU", "acpitz": "Board"}
+
+    def build(self):
+        accent = rgb(self.panel.colours[0])
+        self.cpu_value, self.mem_value = label("", "head", x=1.0), label("", "head", x=1.0)
+        self.cpu_graph, self.mem_graph = Graph(accent), Graph(rgb(self.panel.colours[1]))
+        self.temps = Gtk.Grid(column_homogeneous=True, column_spacing=8, row_spacing=6)
+        self.top = Gtk.Grid(column_spacing=12, row_spacing=4)
+        for name, value, graph in (("CPU", self.cpu_value, self.cpu_graph), ("Memory", self.mem_value, self.mem_graph)):
+            t = label(name, "dim")
+            self.add_all(row(t, value, expand=t), graph)
+        self.add_all(self.temps, Gtk.Separator(), self.top, button("Open btop", self.btop, "fill"))
+        self.cpu_old, self.procs_old = self.cpu_times(), {}
+        self.ticks = os.sysconf("SC_CLK_TCK")
+        self.update()
+        self.every(1000, self.update)
+
+    def btop(self):
+        spawn("ghostty", "-e", "btop")
+        self.panel.close()
+
+    @staticmethod
+    def cpu_times():
+        v = [int(x) for x in read("/proc/stat").split("\n", 1)[0].split()[1:9]]
+        return sum(v), v[3] + v[4]
+
+    def update(self):
+        total, idle = self.cpu_times()
+        span = total - self.cpu_old[0]
+        if span > 0:
+            use = 100 * (1 - (idle - self.cpu_old[1]) / span)
+            self.cpu_graph.push(use)
+            self.cpu_value.set_text("%d%%" % use)
+        self.cpu_old = total, idle
+        mem = {k: int(v.split()[0]) / 1048576 for k, v in (x.split(":") for x in read("/proc/meminfo").splitlines())}
+        used = mem["MemTotal"] - mem["MemAvailable"]
+        self.mem_graph.push(100 * used / mem["MemTotal"])
+        swap = mem["SwapTotal"] - mem["SwapFree"]
+        self.mem_value.set_text("%.1f / %.0f GB%s" % (used, mem["MemTotal"], " · swap %.1f" % swap if swap >= 0.1 else ""))
+        self.show_temps()
+        self.show_top()
+        return True
+
+    def show_temps(self):
+        found = {}
+        for d in glob.glob("/sys/class/hwmon/hwmon*"):
+            name = self.SENSORS.get(read(d + "/name"))
+            values = [int(read(f, "0") or 0) // 1000 for f in glob.glob(d + "/temp*_input")] if name else []
+            if values:
+                found[name] = max(values + [found.get(name, 0)])
+            for f in glob.glob(d + "/fan*_input"):
+                if int(read(f, "0") or 0) > 0:
+                    found["Fan"] = int(read(f))
+        clear(self.temps)
+        for i, (name, v) in enumerate(sorted(found.items())):
+            value = label("%d rpm" % v if name == "Fan" else "%d°C" % v, "head", x=0.5)
+            mark(value, "hot", name != "Fan" and v >= 85)
+            box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+            box.pack_start(value, False, False, 0)
+            box.pack_start(label(name, "dim", "small", x=0.5), False, False, 0)
+            self.temps.attach(box, i % 4, i // 4, 1, 1)
+        self.temps.show_all()
+
+    def show_top(self):
+        now, rows, stamp = {}, {}, GLib.get_monotonic_time() / 1e6
+        for f in glob.glob("/proc/[0-9]*/stat"):
+            s = read(f)
+            if not s:
+                continue
+            name, rest = s[s.index("(") + 1:s.rindex(")")], s[s.rindex(")") + 2:].split()
+            pid, busy, rss = f.split("/")[2], int(rest[11]) + int(rest[12]), int(rest[21]) * 4096
+            now[pid] = busy
+            cpu, mem = rows.get(name, (0, 0))
+            rows[name] = (cpu + max(0, busy - self.procs_old.get(pid, busy)), mem + rss)
+        span = stamp - getattr(self, "stamp", stamp)
+        self.procs_old, self.stamp = now, stamp
+        clear(self.top)
+        order = sorted(rows.items(), key=lambda r: (r[1][0], r[1][1]), reverse=True)[:5]
+        for i, (name, (busy, rss)) in enumerate(order):
+            self.top.attach(label(name, "small", hexpand=True, ellipsize=Pango.EllipsizeMode.END), 0, i, 1, 1)
+            self.top.attach(label("%d%%" % (100 * busy / self.ticks / span if span else 0), "accent", "small", x=1.0, width_chars=5), 1, i, 1, 1)
+            self.top.attach(label("%d MB" % (rss / 1048576), "dim", "small", x=1.0, width_chars=8), 2, i, 1, 1)
+        self.top.show_all()
+
+
+class Network(Page):
+    WIDTH = 360
+    DOWN, UP = "a6e3a1", "f38ba8"                         # çubuktaki oklarla aynı
+
+    def build(self):
+        self.title, self.info = label("", "head", ellipsize=Pango.EllipsizeMode.END), label("", "dim", "small")
+        self.switch = button("Wi-Fi", self.toggle_radio, "fill", valign=Gtk.Align.CENTER)
+        names = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+        names.pack_start(self.title, False, False, 0)
+        names.pack_start(self.info, False, False, 0)
+        self.add_all(row(names, self.switch, expand=names))
+        self.graphs = []
+        both = Gtk.Box(homogeneous=True, spacing=10)
+        for icon, colour in (("󰇚", self.DOWN), ("󰕒", self.UP)):
+            value, graph, box = label("", "head"), Graph(rgb(colour)), Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+            mark_icon = label("")
+            mark_icon.set_markup('<span foreground="#%s">%s</span>' % (colour, icon))
+            total = label("", "dim", "small", x=1.0)
+            box.pack_start(row(mark_icon, value, spacing=6), False, False, 0)
+            box.pack_start(graph, False, False, 0)
+            box.pack_start(total, False, False, 0)
+            both.pack_start(box, True, True, 0)
+            self.graphs.append((value, graph, total))
+        self.list, self.message = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2), label("", "dim", "small", wrap=True, max_width_chars=1, hexpand=True)
+        self.copy = button("󰆏  Copy IP", self.copy_ip, "fill")
+        actions = Gtk.Box(homogeneous=True, spacing=6)
+        for b in (self.copy, button("󰒓  Connections", self.editor, "fill")):
+            actions.pack_start(b, True, True, 0)
+        self.add_all(both, Gtk.Separator(), self.list, self.message, actions)
+        self.old, self.ip, self.radio, self.asking, self.busy, self.shown = None, "", True, None, False, None
+        self.tick()
+        self.every(1000, self.tick)
+        self.look()
+        self.every(5000, lambda: self.look() or True)
+        self.later(lambda: nmcli("dev", "wifi", "rescan"), lambda _: self.look())
+
+    def tick(self):
+        """Hız, varsayılan yolun geçtiği ağ kartından okunur."""
+        routes = [r.split() for r in read("/proc/net/route").splitlines()[1:]]
+        dev = min((r for r in routes if r[1] == "00000000"), key=lambda r: int(r[6]), default=[None])[0]
+        self.dev = dev
+        now = GLib.get_monotonic_time() / 1e6
+        count = [int(read("/sys/class/net/%s/statistics/%s_bytes" % (dev, k), "0")) for k in ("rx", "tx")] if dev else [0, 0]
+        if self.old and self.old[0] == dev and now > self.old[1]:
+            for (value, graph, total), new, old in zip(self.graphs, count, self.old[2]):
+                rate = max(0, new - old) / (now - self.old[1])
+                value.set_text(speed(rate))
+                graph.push(rate)
+                graph.top = max(max(graph.data), 50_000)
+                total.set_text("%.1f GB since boot" % (new / 1e9) if new >= 1e8 else "%.0f MB since boot" % (new / 1e6))
+        elif not self.old or self.old[0] != dev:
+            for value, graph, total in self.graphs:
+                value.set_text(speed(0)); total.set_text(" "); graph.data.clear()
+        self.old = dev, now, count
+        return True
+
+    @staticmethod
+    def query():
+        radio = nmcli("radio", "wifi")[1] == "enabled"
+        saved, active = {}, None
+        for line in nmcli("-t", "-f", "UUID,TYPE,DEVICE,NAME", "con", "show")[1].splitlines():
+            uuid, kind, dev, name = fields(line)
+            if kind == "802-11-wireless":
+                ssid = nmcli("-g", "802-11-wireless.ssid", "con", "show", uuid)[1]
+                saved[ssid] = uuid
+            if dev and kind in ("802-11-wireless", "802-3-ethernet"):
+                active = {"wifi": kind == "802-11-wireless", "name": name, "dev": dev, "uuid": uuid}
+        found = {}
+        for line in nmcli("-t", "-f", "IN-USE,SIGNAL,SECURITY,FREQ,SSID", "dev", "wifi", "list", "--rescan", "no")[1].splitlines() if radio else []:
+            use, signal, security, freq, ssid = fields(line)
+            old = found.get(ssid)
+            if ssid and (not old or use == "*" or (int(signal) > old["signal"] and not old["use"])):       # aynı ağın güçlü noktası
+                found[ssid] = {"ssid": ssid, "use": use == "*", "signal": int(signal), "security": security, "freq": int(freq.split()[0])}
+        ip = ""
+        if active:
+            ip = nmcli("-g", "IP4.ADDRESS", "dev", "show", active["dev"])[1].split("/")[0]
+        nets = sorted(found.values(), key=lambda n: (not n["use"], n["ssid"] not in saved, -n["signal"]))[:8]
+        return radio, saved, active, ip, nets
+
+    def look(self):
+        self.later(self.query, self.show_state)
+
+    def show_state(self, state):
+        if isinstance(state, Exception):
+            return
+        self.radio, self.saved, active, self.ip, nets = state
+        mark(self.switch, "on", self.radio)
+        self.switch.set_label("Wi-Fi on" if self.radio else "Wi-Fi off")
+        here = next((n for n in nets if n["use"]), None)
+        if active:
+            self.title.set_text(here["ssid"] if here and active["wifi"] else "Ethernet" if not active["wifi"] else active["name"])
+            facts = [self.ip or "no IP"]
+            if here and active["wifi"]:
+                facts += ["%d%%" % here["signal"], "%s GHz" % ("2.4" if here["freq"] < 3000 else "5" if here["freq"] < 5925 else "6")]
+            self.info.set_text(" · ".join(facts))
+        else:
+            self.title.set_text("Not connected")
+            self.info.set_text("Pick a network below" if self.radio else "Wi-Fi is off")
+        self.copy.set_sensitive(bool(self.ip))
+        rows = [(n["ssid"], n["use"], self.bars(n["signal"]), n["security"], n["ssid"] in self.saved) for n in nets]
+        if rows != self.shown and not self.asking:        # parola yazılırken liste yeniden kurulmaz
+            self.shown = rows
+            clear(self.list)
+            for ssid, use, icon, security, known in rows:
+                self.list.pack_start(self.net_row(ssid, use, icon, security, known), False, False, 0)
+            self.list.show_all()
+        self.panel.fit()
+
+    @staticmethod
+    def bars(signal):
+        return "󰤟󰤢󰤥󰤨"[min(signal // 25, 3)]
+
+    def net_row(self, ssid, use, icon, security, known):
+        name = label(ssid, ellipsize=Pango.EllipsizeMode.END, max_width_chars=1, hexpand=True)
+        mark(name, "accent", use)
+        note = label("disconnect" if use else "saved" if known else "󰌾" if security else "open", "dim", "small", x=1.0)
+        b = button("", lambda: self.pick(ssid, use, security, known))
+        b.remove(b.get_child())
+        b.add(row(label(icon, "icon", *(["accent"] if use else [])), name, note, expand=name))
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+        box.pack_start(b, False, False, 0)
+        box.ssid = ssid
+        return box
+
+    def pick(self, ssid, use, security, known):
+        if self.busy:
+            return
+        self.stop_asking()
+        if use:
+            self.run("Disconnecting…", lambda: nmcli("con", "down", self.saved[ssid], timeout=20) if ssid in self.saved else (False, "Not saved"))
+        elif known:
+            self.run("Connecting to %s…" % ssid, lambda: nmcli("--wait", "30", "con", "up", self.saved[ssid], timeout=40))
+        elif "802.1X" in security:                        # kurumsal ağ: kullanıcı adı ve sertifika ister
+            self.editor()
+        elif security:
+            self.ask(ssid)
+        else:
+            self.join(ssid)
+
+    def ask(self, ssid):
+        box = next(b for b in self.list.get_children() if b.ssid == ssid)
+        entry = Gtk.Entry(placeholder_text="Password", visibility=False, input_purpose=Gtk.InputPurpose.PASSWORD, hexpand=True)
+        go = lambda *_: len(entry.get_text()) >= 8 and self.join(ssid, entry.get_text())
+        entry.connect("activate", go)
+        self.asking = row(entry, button("Connect", go, "fill"), expand=entry)
+        box.pack_start(self.asking, False, False, 0)
+        box.show_all()
+        entry.grab_focus()
+        self.panel.fit()
+
+    def stop_asking(self):
+        if self.asking:
+            self.asking.destroy()
+            self.asking = None
+
+    def join(self, ssid, password=None):
+        def work():
+            ok, text = nmcli("--wait", "30", "dev", "wifi", "connect", ssid, *(["password", password] if password else []), timeout=45)
+            if not ok:                                    # yanlış parolayla kaydedilen bağlantı kalmasın
+                nmcli("con", "delete", "id", ssid)
+            return ok, text
+        self.stop_asking()
+        self.run("Connecting to %s…" % ssid, work)
+
+    def run(self, text, work):
+        self.busy = True
+        self.say(text)
+
+        def done(result):
+            self.busy = False
+            ok, why = (False, str(result)) if isinstance(result, Exception) else result
+            if "Secrets were required" in why or "802-11-wireless-security" in why:
+                why = "Wrong password"
+            self.say("" if ok else why.replace("Error: ", "").splitlines()[0] if why else "Failed")
+            self.shown = None
+            self.look()
+        self.later(work, done)
+
+    def say(self, text):
+        self.message.set_text(text)
+        self.panel.fit()
+
+    def toggle_radio(self):
+        if not self.busy:
+            on = not self.radio
+            self.run("Turning Wi-Fi %s…" % ("on" if on else "off"), lambda: nmcli("radio", "wifi", "on" if on else "off"))
+
+    def copy_ip(self):
+        spawn("wl-copy", self.ip)
+        self.say("Copied %s" % self.ip)
+
+    def editor(self):
+        spawn("nm-connection-editor")
+        self.panel.close()
+
+
+class Power(Page):
+    WIDTH = 330
+    PROFILES = (("power-saver", "󰾆  Saver"), ("balanced", "󰾅  Balanced"), ("performance", "󰓅  Performance"))
+
+    def build(self):
+        self.level, self.status = label("", "big"), label("", "dim")
+        self.facts = label("", "dim", "small")
+        self.buttons = {}
+        modes = Gtk.Box(spacing=6)
+        for key, text in self.PROFILES:
+            self.buttons[key] = button(text, lambda k=key: self.set_profile(k), "fill")
+            modes.pack_start(self.buttons[key], True, True, 0)
+        self.awake = button("󰅶  Keep the screen awake", self.toggle_awake, "fill")
+        self.status.set_valign(Gtk.Align.CENTER)
+        self.add_all(row(self.level, self.status, spacing=14), self.facts, Gtk.Separator(), label("Power profile", "dim", "small"), modes, self.awake)
+        self.update()
+        self.every(2000, self.update)
+
+    def set_profile(self, key):
+        def done(_):
+            spawn("pkill", "-RTMIN+8", "-x", "waybar")
+            self.update()
+        self.later(lambda: output("powerprofilesctl", "set", key), done)
+
+    def toggle_awake(self):
+        self.later(lambda: output(os.path.expanduser("~/.config/waybar/scripts/caffeine.sh"), "toggle"), lambda _: self.update())
+
+    def update(self):
+        bat = next(iter(sorted(glob.glob("/sys/class/power_supply/BAT*"))), None)
+        if bat:
+            num = lambda k: int(read("%s/%s" % (bat, k), "0") or 0)
+            status, power = read(bat + "/status"), num("power_now")
+            left = num("energy_now") if status == "Discharging" else num("energy_full") - num("energy_now")
+            text = {"Not charging": "Plugged in"}.get(status, status)
+            if power and status in ("Charging", "Discharging"):
+                minutes = left * 60 // power
+                text += " · %d h %02d min %s" % (minutes // 60, minutes % 60, "left" if status == "Discharging" else "to full")
+            self.level.set_text("%d%%" % num("capacity"))
+            self.status.set_text(text)
+            health = 100 * num("energy_full") / num("energy_full_design") if num("energy_full_design") else 0
+            self.facts.set_text(" · ".join(x for x in ("%.1f W" % (power / 1e6) if power else "", "health %d%%" % min(health, 100) if health else "",
+                                                       "%d cycles" % num("cycle_count") if num("cycle_count") else "") if x))
+
+        def show(result):
+            if isinstance(result, tuple):
+                for key, b in self.buttons.items():
+                    mark(b, "on", key == result[0])
+                mark(self.awake, "on", result[1])
+        self.later(lambda: (output("powerprofilesctl", "get").strip(),
+                            output("systemctl", "--user", "is-active", "caffeine-idle.service").strip() == "active"), show)
+        return True
+
+
+PAGES = dict(zip(NAMES, (Calendar, Weather, Levels, System, Network, Power)))
+
+
+# ── panel penceresi ──────────────────────────────────────────────────────
+class Panel(Gtk.Window):
+    """Bütün ekranı kaplayan saydam katman; yalnız balonun altındaki şekil çizilir."""
+    def __init__(self):
+        super().__init__(type=Gtk.WindowType.TOPLEVEL)
+        self.set_app_paintable(True)
+        self.set_visual(self.get_screen().get_rgba_visual())
+        GtkLayerShell.init_for_window(self)
+        GtkLayerShell.set_namespace(self, "waybar-panel")
+        GtkLayerShell.set_layer(self, GtkLayerShell.Layer.TOP)
+        GtkLayerShell.set_exclusive_zone(self, -1)
+        for edge in (GtkLayerShell.Edge.TOP, GtkLayerShell.Edge.BOTTOM, GtkLayerShell.Edge.LEFT, GtkLayerShell.Edge.RIGHT):
+            GtkLayerShell.set_anchor(self, edge, True)
+        self.fixed = Gtk.Fixed()
+        self.add(self.fixed)
+        self.fixed.show()
+        self.css = Gtk.CssProvider()
+        Gtk.StyleContext.add_provider_for_screen(self.get_screen(), self.css, Gtk.STYLE_PROVIDER_PRIORITY_USER)
+        self.colours = border_colours()
+        self.name_open, self.page, self.monitor = None, None, None
+        self.shape = self.start = self.goal = None        # [balon sol, sağ, gövde sol, sağ, yükseklik]
+        self.fade, self.fade_from, self.t0, self.span, self.tick_id = 1.0, 0.0, 0, OPEN_MS, None
+        self.add_events(Gdk.EventMask.BUTTON_PRESS_MASK)
+        self.connect("draw", self.on_draw)
+        self.connect("button-press-event", self.on_press)
+        self.connect("key-press-event", lambda _w, e: e.keyval == Gdk.KEY_Escape and (self.close() or True))
+        self.connect("delete-event", lambda *_: True)
+
+    # ── açma / kapatma ───────────────────────────────────────────────────
+    def toggle(self, name):
+        cursor = hypr("cursorpos")
+        mon = next(m for m in hypr("monitors") if self.contains(m, cursor))
+        if self.name_open == name and self.monitor == mon["name"]:
+            return self.close()
+        bars = [l for level in hypr("layers")[mon["name"]]["levels"].values() for l in level if l["namespace"] == "waybar"]
+        if not bars:
+            return
+        bar = bars[0]
+        self.pill = find_pill(mon, bar, cursor["x"])
+        moving = self.name_open is not None and self.monitor == mon["name"]
+        if not moving:
+            self.hide()
+            self.shape = None
+        self.monitor, self.name_open = mon["name"], name
+        self.width, self.bar_bottom = mon["width"] / mon["scale"], bar["y"] - mon["y"] + bar["h"]
+        if mon["transform"] % 2:
+            self.width = mon["height"] / mon["scale"]
+        self.colours = border_colours()
+        self.css.load_from_data((CSS % {"c1": self.colours[0], "c2": self.colours[1]}).encode())
+        self.drop_page()
+        self.page = PAGES[name](self)
+        self.page.set_size_request(self.page.WIDTH, -1)
+        self.fixed.put(self.page, 0, 0)
+        self.fit(restart=True)
+        if not moving:
+            for i in range(self.get_display().get_n_monitors()):
+                g = self.get_display().get_monitor(i).get_geometry()
+                if (g.x, g.y) == (mon["x"], mon["y"]):
+                    GtkLayerShell.set_monitor(self, self.get_display().get_monitor(i))
+            GtkLayerShell.set_keyboard_mode(self, GtkLayerShell.KeyboardMode.EXCLUSIVE)
+            self.show()
+        # Çubuk tıklanabilir kalır: başka modüle geçmek için paneli kapatmak gerekmez
+        self.input_shape_combine_region(cairo.Region(cairo.RectangleInt(0, int(self.bar_bottom), 16384, 16384)))
+
+    @staticmethod
+    def contains(m, c):
+        w, h = m["width"] / m["scale"], m["height"] / m["scale"]
+        if m["transform"] % 2:
+            w, h = h, w
+        return m["x"] <= c["x"] < m["x"] + w and m["y"] <= c["y"] < m["y"] + h
+
+    def drop_page(self):
+        if self.page:
+            self.page.close()
+            self.page.destroy()
+            self.page = None
+
+    def close(self):
+        if self.name_open is None:
+            return
+        self.name_open = None
+        GtkLayerShell.set_keyboard_mode(self, GtkLayerShell.KeyboardMode.NONE)
+        self.input_shape_combine_region(NOWHERE)
+        l, r = self.pill[:2]
+        self.animate([l, r, l, r, 0], CLOSE_MS)
+
+    def fit(self, restart=False):
+        """Gövdeyi içeriğin boyuna göre ayarlar; içerik değişince de çağrılır."""
+        if not self.page or self.name_open is None:
+            return
+        l, r = self.pill[:2]
+        inner = max(self.page.WIDTH, self.page.get_preferred_width()[0])
+        w = max(inner + 2 * PAD, r - l)
+        x = min(max((l + r) / 2 - w / 2, 10), self.width - 10 - w)
+        x, right = round(x), round(x + w)
+        # Balon gövdenin kenarına çok yakınsa iki kenar aynı hizaya gelir
+        if abs(l - x) < RADIUS + FLARE:
+            x = l
+        if abs(right - r) < RADIUS + FLARE:
+            right = r
+        width = right - x - 2 * PAD
+        self.page.set_size_request(width, -1)
+        self.fixed.move(self.page, x + PAD, self.top + PAD)
+        self.page_mid = (x + right) / 2
+        goal = [l, r, x, right, self.page.get_preferred_height_for_width(width)[1] + 2 * PAD]
+        if restart:
+            self.fade_from = self.fade = 0.0
+            if not self.shape:
+                self.shape = [l, r, l, r, 0]
+        if restart or goal != self.goal:
+            self.animate(goal, OPEN_MS)
+
+    @property
+    def top(self):
+        return self.pill[3] + NECK
+
+    # ── hareket ──────────────────────────────────────────────────────────
+    def animate(self, goal, ms):
+        self.start, self.goal, self.span = list(self.shape), goal, ms
+        self.fade_from, self.t0 = self.fade, None
+        if not self.tick_id:
+            self.tick_id = self.add_tick_callback(self.on_tick)
+
+    def on_tick(self, _w, clock):
+        now = clock.get_frame_time() / 1000
+        if self.t0 is None:
+            self.t0 = now
+        p = min((now - self.t0) / self.span, 1)
+        ease = 1 - (1 - p) ** 4                           # hızlı başlar, yumuşak durur
+        self.redraw()
+        self.shape = [a + (b - a) * ease for a, b in zip(self.start, self.goal)]
+        if self.name_open:
+            self.fade = self.fade_from + (1 - self.fade_from) * min(max((p - 0.15) / 0.6, 0), 1)
+        else:
+            self.fade = self.fade_from * max(1 - p * 2, 0)
+        self.redraw()
+        if p < 1:
+            return True
+        self.tick_id = None
+        if not self.name_open:
+            self.drop_page()
+            self.hide()
+            self.shape = self.goal = None
+        return False
+
+    def redraw(self):
+        nl, nr, l, r, h = self.shape
+        x = int(min(nl, l)) - FLARE - 2
+        self.queue_draw_area(x, 0, int(max(nr, r)) + FLARE + 4 - x, int(self.top + h) + 4)
+
+    @property
+    def settled(self):
+        """Boyun tıklanan balonun tam altında mı?"""
+        return (round(self.shape[0]), round(self.shape[1])) == (round(self.pill[0]), round(self.pill[1]))
+
+    # ── çizim ────────────────────────────────────────────────────────────
+    def outline(self, cr):
+        """Balonun alt yarısı + içe kıvrık birleşme + gövde, tek parça."""
+        nl, nr, l, r, h = self.shape
+        pt, pb = self.pill[2:4]
+        mid, grow = (pt + pb) / 2 if self.settled else pb, min(h / 30, 1)      # kayarken öbür balonların yazısını örtme
+        top, bottom = pb + NECK * grow, pb + NECK * grow + h
+        cr.new_path()
+        cr.move_to(nl, mid)
+        for side, neck, edge in ((-1, nl, l), (1, nr, r)):
+            room = max(0, (edge - neck) * side)
+            joint = NECK / 2 if self.settled and self.inner(side) else NECK      # balonun ortasında kıvrım iki yarıya bölünür
+            f = min(FLARE, room, joint * grow)            # boyundan gövdeye içe kıvrım
+            c = min(RADIUS, room - f, h / 2)              # gövdenin üst köşesi
+            b = min(RADIUS, h / 2)                        # gövdenin alt köşesi
+            pts = [("L", neck, top - f), ("C", neck, top, neck + side * f, top), ("L", edge - side * c, top),
+                   ("C", edge, top, edge, top + c), ("L", edge, bottom - b), ("C", edge, bottom, edge - side * b, bottom)]
+            if side < 0:
+                x0, y0 = neck, mid
+                for p in pts:
+                    x0, y0 = self.segment(cr, p, x0, y0)
+            else:
+                # Sağ taraf tersten: alttan yukarı
+                cr.line_to(edge - b, bottom)
+                self.curve(cr, edge - b, bottom, edge, bottom, edge, bottom - b)
+                cr.line_to(edge, top + c)
+                self.curve(cr, edge, top + c, edge, top, edge - c, top)
+                cr.line_to(neck + f, top)
+                self.curve(cr, neck + f, top, neck, top, neck, top - f)
+                cr.line_to(neck, mid)
+        cr.close_path()
+        if not self.settled:
+            return
+        for side, neck in ((-1, nl), (1, nr)):            # bölümün yanı balonun düz altına da yumuşak bağlanır
+            f = NECK / 2 * grow
+            if self.inner(side):
+                cr.move_to(neck, pb - 0.8)
+                cr.line_to(neck + side * f, pb - 0.8)
+                cr.line_to(neck + side * f, pb)
+                self.curve(cr, neck + side * f, pb, neck, pb, neck, pb + f)
+                cr.close_path()
+
+    def inner(self, side):
+        """Bölümün bu yanı balonun ucu değil, ortası mı?"""
+        l, r, _t, _b, pl, pr = self.pill
+        return l - pl > RADIUS if side < 0 else pr - r > RADIUS
+
+    def segment(self, cr, p, x0, y0):
+        if p[0] == "L":
+            cr.line_to(p[1], p[2])
+            return p[1], p[2]
+        self.curve(cr, x0, y0, *p[1:])
+        return p[3], p[4]
+
+    @staticmethod
+    def curve(cr, x0, y0, cx, cy, x1, y1):
+        """Köşesi (cx, cy) olan çeyrek daire"""
+        k = 0.5523
+        cr.curve_to(x0 + (cx - x0) * k, y0 + (cy - y0) * k, x1 + (cx - x1) * k, y1 + (cy - y1) * k, x1, y1)
+
+    def on_draw(self, _w, cr):
+        cr.set_operator(cairo.OPERATOR_SOURCE)
+        cr.set_source_rgba(0, 0, 0, 0)
+        cr.paint()
+        cr.set_operator(cairo.OPERATOR_OVER)
+        if not self.shape:
+            return True
+        self.outline(cr)
+        cr.set_source_rgb(*(v / 255 for v in BG))
+        cr.fill()
+        # Balonun yazısı görünsün: balonun içi boş bırakılır, yalnız alt köşeler dolar
+        _l, _r, t, b, l, r = self.pill
+        if self.settled:
+            cr.save()
+            cr.set_operator(cairo.OPERATOR_CLEAR)
+            rounded(cr, l + 0.8, t, r - l - 1.6, b - t - 0.8, (b - t - 0.8) / 2)
+            cr.fill()
+            cr.restore()
+        if self.page and self.fade > 0:
+            cr.save()
+            cr.rectangle(self.shape[2], self.top, self.shape[3] - self.shape[2], max(0, self.shape[4]))
+            cr.clip()
+            if self.name_open:                            # içerik kayan gövdeyle birlikte gider
+                cr.translate(round((self.shape[2] + self.shape[3]) / 2 - self.page_mid), 0)
+            if self.fade < 1:
+                cr.push_group()
+                self.propagate_draw(self.fixed, cr)
+                cr.pop_group_to_source()
+                cr.paint_with_alpha(self.fade)
+            else:
+                self.propagate_draw(self.fixed, cr)
+            cr.restore()
+        return True
+
+    def on_press(self, _w, e):
+        if self.goal and not (self.goal[2] <= e.x_root <= self.goal[3] and e.y_root <= self.top + self.goal[4]):
+            self.close()
+        return True
+
+
+def daemon(first=None):
+    GLib.set_prgname("waybar-panel")
+    s = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)
+    if client("ping"):
+        sys.exit(0)                                      # zaten çalışıyor
+    try:
+        os.unlink(SOCK)
+    except FileNotFoundError:
+        pass
+    s.bind(SOCK)
+    s.setblocking(False)
+    panel = Panel()
+
+    def show(name):
+        try:
+            panel.toggle(name)
+        except Exception as e:                           # Hyprland ya da grim yanıt vermedi: süreç yaşasın
+            print("panel: %r" % e, file=sys.stderr)
+        return False
+
+    def on_message(*_):
+        name = s.recv(64).decode()
+        if name in PAGES:
+            show(name)
+        return True
+    GLib.io_add_watch(s.fileno(), GLib.IO_IN, on_message)
+    if first:
+        GLib.idle_add(show, first)
+    Gtk.main()
+
+
+if __name__ == "__main__":
+    daemon(sys.argv[2] if sys.argv[1] == "toggle" else None)

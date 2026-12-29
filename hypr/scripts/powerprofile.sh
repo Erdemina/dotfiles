@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# Güç profili — waybar pil modülüne tıklayınca (power-profiles-daemon)
+# Güç profili — Settings menüsü ve ">profile" (power-profiles-daemon; çubuktaki seçim panel.py'de)
 #   powerprofile.sh        -> rofi menüsü
-#   powerprofile.sh status -> waybar için mevcut profil (metin)
+#   powerprofile.sh icon   -> waybar için mevcut profilin simgesi
 set -u
 cur="$(powerprofilesctl get 2>/dev/null)"
 label() { case "$1" in performance) echo "󰓅  Performance";; balanced) echo "󰾅  Balanced";; power-saver) echo "󰾆  Power saver";; esac; }
-if [ "${1:-}" = status ]; then label "$cur"; exit 0; fi
+if [ "${1:-}" = icon ]; then l="$(label "$cur")"; echo "${l%% *}"; exit 0; fi
 
 choice="$(for p in performance balanced power-saver; do
     mark=" "; [ "$p" = "$cur" ] && mark=""

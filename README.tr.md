@@ -137,7 +137,7 @@ Plasma'da değiştir → Hyprland bir sonraki girişte alır. Hyprland'de deği�
 ```
 hypr/         hyprland.lua (giriş) → monitors, environment, input, lookandfeel, rules, keybinds, autostart
               hyprlock.conf, hypridle.conf, scripts/{wallpaper,powermenu}.sh
-waybar/       config, style.css, mediaplayer.py, modules/
+waybar/       config, style.css, panel.py, mediaplayer.py, weather.py, scripts/
 rofi/  ghostty/  mako/
 autostart/    NotShowIn=KDE'li blueman.desktop (Plasma'da çift tepsi simgesi olmasın)
 xdg-desktop-portal/  hyprland-portals.conf — Secret → kwallet, FileChooser → kde

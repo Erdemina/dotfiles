@@ -1,344 +1,42 @@
+/* Simgeler için: ttf-jetbrains-mono-nerd, otf-font-awesome */
 * {
-  /* `otf-font-awesome` is required to be installed for icons */
   font-family: JetBrainsMono Nerd Font;
-  font-size: 11px;
+  font-size: 11px;   /* settings.sh "Bar size" ilk satırı günceller */
   font-weight: 900;
-  margin: 0;
-  padding: 0;
-  transition-property: background-color;
-  transition-duration: 0.5s;
-}
-
-
-/* Reset all styles */
-* {
-    border: none;
-    border-radius: 3px;
-    min-height: 0;
-    margin: 0.2em 0.3em 0.2em 0.3em;
-}
-
-/* The whole bar */
-#waybar {
-    /*background: @bg;*/
-    background-color: transparent;
-    /*color: @light;*/
-    color: #ffffff;
-    transition-property: background-color;
-    transition-duration: 0.5s;
-    /*border-top: 8px transparent;*/
-    border-radius: 0px;
-    margin: 0px 0px;
-}
-
-window#waybar.hidden {
-  opacity: 0.2;
-}
-
-#workspaces button {
-  padding: 0 0px;
-  color: #7984a4;
-  background-color: transparent;
-  /* Use box-shadow instead of border so the text isn't offset */
-  box-shadow: inset 0 -3px transparent;
-  /* Avoid rounded borders under each workspace name */
   border: none;
+  border-radius: 3px;
+  min-height: 0;
+  padding: 0;
+  margin: 0.2em 0.3em;
+}
+
+#waybar {
+  background-color: transparent;
+  color: #ffffff;
   border-radius: 0;
+  margin: 0;
 }
+window#waybar.hidden { opacity: 0.2; }
 
-#workspaces button.focused {
-  background-color: transparent;
-}
-#workspace button.hover {
-  background-color: transparent;
-}
-#workspaces button.active {
-  color: #11111b;
-  /* hyprland active_border ile aynı: f38ba8 → fab387, 30° */
-  background-image: linear-gradient(120deg, #b4befe, #cba6f7);
-  border-radius: 12px;
-  padding: 0 6px;
-  transition: all 0.25s ease;
-}
-#workspaces button {
-  transition: all 0.25s ease;
-  padding: 0 4px;
-}
-
-#workspaces button.urgent {
-  background-color: #eb4d4b;
-}
-
-#window {
-  /* border-radius: 20px; */
-  /* padding-left: 10px; */
-  /* padding-right: 10px; */
-  color: #64727d;
-}
-
-/* Each module */
-#clock,
-#battery,
-#cpu,
-#memory,
-#disk,
-#temperature,
-#backlight,
-#network,
-#pulseaudio,
-#custom-media,
-#custom-screenshot_t,
-#tray,
-#mode,
-#custom-caffeine,
-#mpd,
-#bluetooth,
-#custom-hyprPicker,
-#custom-power-menu,
-#custom-powerprofile,
-#custom-spotify,
-#custom-weather,
-#custom-weather.severe,
-#custom-weather.sunnyDay,
-#custom-weather.clearNight,
-#custom-weather.cloudyFoggyDay,
-#custom-weather.cloudyFoggyNight,
-#custom-weather.rainyDay,
-#custom-weather.rainyNight,
-#custom-weather.showyIcyDay,
-#custom-weather.snowyIcyNight,
-#custom-weather.default {
-  padding: 0px 15px;
-  color: #e5e5e5;
-  /* color: #bf616a; */
-  border-radius: 20px;
-  background-color: #1e1e1e;
-}
-
-#window,
+/* ---- Balonlar: tek modül ya da grup. Renk panel.py içindeki BG ile aynı olmalı ---- */
 #custom-workspaces,
-#workspaces {
-  border-radius: 20px;
-  padding: 0px 10px;
-  background-color: #1e1e1e;
-}
-
-#cpu {
-  color: #fb958b;
-  background-color: #1e1e1e;
-}
-
-#memory {
-  color: #ebcb8b;
-  background-color: #1e1e1e;
-}
-
-#custom-power-menu {
-  border-radius: 9.5px;
-  background-color: #1b242b;
-  border-radius: 7.5px;
-  padding: 0 0px;
-}
-
-#custom-launcher {
-  background-color: #1b242b;
-  color: #6a92d7;
-  border-radius: 7.5px;
-  padding: 0 0px;
-}
-
-#custom-weather.severe {
-  color: #eb937d;
-}
-
-#custom-weather.sunnyDay {
-  color: #c2ca76;
-}
-
-#custom-weather.clearNight {
-  color: #cad3f5;
-}
-
-#custom-weather.cloudyFoggyDay,
-#custom-weather.cloudyFoggyNight {
-  color: #c2ddda;
-}
-
-#custom-weather.rainyDay,
-#custom-weather.rainyNight {
-  color: #5aaca5;
-}
-
-#custom-weather.showyIcyDay,
-#custom-weather.snowyIcyNight {
-  color: #d6e7e5;
-}
-
-#custom-weather.default {
-  color: #dbd9d8;
-}
-
-/* If workspaces is the leftmost module, omit left margin */
-.modules-left > widget:first-child > #workspaces {
-  margin-left: 0;
-}
-
-/* If workspaces is the rightmost module, omit right margin */
-.modules-right > widget:last-child > #workspaces {
-  margin-right: 0;
-}
-
-#pulseaudio {
-  color: #7d9bba;
-}
-
-#backlight {
-  /* color: #EBCB8B; */
-  color: #8fbcbb;
-}
-
-#clock {
-  color: #c8d2e0;
-  /* background-color: #14141e; */
-}
-
-#battery {
-  color: #c0caf5;
-  /* background-color: #90b1b1; */
-}
-
-#battery.charging,
-#battery.full,
-#battery.plugged {
-  color: #26a65b;
-  /* background-color: #26a65b; */
-}
-
-@keyframes blink {
-  to {
-    background-color: rgba(30, 34, 42, 0.5);
-    color: #abb2bf;
-  }
-}
-
-#battery.critical:not(.charging) {
-  color: #f53c3c;
-  animation-name: blink;
-  animation-duration: 0.5s;
-  animation-timing-function: linear;
-  animation-iteration-count: infinite;
-  animation-direction: alternate;
-}
-
-label:focus {
-  background-color: #000000;
-}
-
-#disk {
-  background-color: #964b00;
-}
-
-#bluetooth {
-  color: #707d9d;
-}
-
-#bluetooth.disconnected {
-  color: #f53c3c;
-}
-
-#network {
-  color: #b48ead;
-}
-
-#network.disconnected {
-  color: #f53c3c;
-}
-#temperature {
-  color: #b52a11;
-  background-color: #1e1e1e;
-}
-
-#temperature.critical {
-  background-color: #eb4d4b;
-}
-
-#tray > .passive {
-  -gtk-icon-effect: dim;
-}
-
-#tray > .needs-attention {
-  -gtk-icon-effect: highlight;
-  background-color: #eb4d4b;
-}
-
-#custom-caffeine {
-  background-color: #2d3436;
-}
-
-#custom-caffeine.activated {
-  background-color: #ecf0f1;
-  color: #2d3436;
-}
-
-#language {
-  background: #00b093;
-  color: #740864;
-  padding: 0 0px;
-  margin: 0 5px;
-  min-width: 16px;
-}
-
-#keyboard-state {
-  background: #97e1ad;
-  color: #000000;
-  padding: 0 0px;
-  margin: 0 5px;
-  min-width: 16px;
-}
-
-#keyboard-state > label {
-  padding: 0 0px;
-}
-
-#keyboard-state > label.locked {
-  background: rgba(0, 0, 0, 0.2);
-}
-
-#custom-power {
-  padding: 0px 12px;
-  color: #b4befe;
-  border-radius: 20px;
-  background-color: #1e1e1e;
-}
-
-#custom-powerprofile {
-  color: #a6e3a1;
-}
-
-#custom-caffeine {
-  color: #6c7086;
-  background-color: #1e1e1e;
-}
-#custom-caffeine.activated {
-  color: #f9e2af;
-  background-color: #1e1e1e;
-}
-#network {
-  min-width: 120px;
-}
-
-/* ---- Gruplar: her kategori tek balon, içindeki modüller şeffaf ---- */
-#env,
+#custom-media,
+#levels,
+#day,
 #system,
 #net,
 #pwr {
   border-radius: 20px;
   background-color: #1e1e1e;
   padding: 0 6px;
-  margin: 0.2em 0.3em;
 }
+#custom-workspaces { color: #cdd6f4; padding: 0 8px; font-size: 12px; }
+#custom-media { color: #e5e5e5; padding: 0 15px; transition: color 0.35s; }
+#custom-media.paused { color: #9399b2; }
 
-#env > widget > *,
+/* Grup içi: zemini grup verir, aralarda ince çizgi */
+#levels > widget > *,
+#day > widget > *,
 #system > widget > *,
 #net > widget > *,
 #pwr > widget > * {
@@ -347,31 +45,44 @@ label:focus {
   padding: 0 7px;
   margin: 0;
 }
-
-/* Gruplar arasında ince ayırıcı çizgi */
-#env > widget:not(:first-child) > *,
+#levels > widget:not(:first-child) > *,
+#day > widget:not(:first-child) > *,
 #system > widget:not(:first-child) > *,
 #net > widget:not(:first-child) > *,
 #pwr > widget:not(:first-child) > * {
   border-left: 1px solid #333333;
-  border-radius: 0;
 }
 
-/* Grup içi kritik durumlar arka planı grubun içinde kalsın */
-#system > widget > #temperature.critical {
-  background-color: transparent;
-  color: #eb4d4b;
-}
-#pwr > widget > #custom-caffeine.activated {
-  background-color: transparent;
-}
+/* ---- Modül renkleri ---- */
+#clock { color: #c8d2e0; }
+#custom-weather { color: #e5e5e5; }
+#backlight { color: #8fbcbb; }
+#pulseaudio { color: #7d9bba; }
+#cpu { color: #fb958b; }
+#memory { color: #ebcb8b; }
+#temperature { color: #e0705c; }
+#temperature.critical { color: #f53c3c; }
+#network { color: #b48ead; min-width: 120px; }
+#network.disconnected { color: #f53c3c; }
+#custom-powerprofile { color: #a6e3a1; }
+#custom-caffeine { color: #6c7086; }
+#custom-caffeine.activated { color: #f9e2af; }
 
-#custom-workspaces {
-  color: #cdd6f4;
-  padding: 0px 8px;
-  font-size: 12px;
+#battery { color: #c0caf5; }
+#battery.charging,
+#battery.full,
+#battery.plugged { color: #26a65b; }
+#battery.critical:not(.charging) {
+  color: #f53c3c;
+  animation: blink 0.5s linear infinite alternate;
 }
+@keyframes blink { to { color: #abb2bf; } }
 
+#tray > .passive { -gtk-icon-effect: dim; }
+#tray > .needs-attention {
+  -gtk-icon-effect: highlight;
+  background-color: #eb4d4b;
+}
 
 /* ---- Logo (güç menüsü) ---- */
 #custom-logo {
@@ -380,6 +91,3 @@ label:focus {
   min-width: 26px;
   margin: 0.2em 0 0.2em 0.3em;
 }
-
-/* Zemini küme verir; içindeki modüller saydam */
-#env > widget > *, #system > widget > *, #net > widget > *, #pwr > widget > * { background-color: transparent; }

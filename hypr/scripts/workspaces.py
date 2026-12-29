@@ -19,15 +19,14 @@ def brighten(hex_colour, k=0.25):
     r, g, b = (int(hex_colour[i:i + 2], 16) for i in (1, 3, 5))
     return "#%02x%02x%02x" % tuple(round(c + (255 - c) * k) for c in (r, g, b))
 
-ACCENT = border_colour()
-ACCENT_BRIGHT = brighten(ACCENT)
 EVENTS = ("workspace", "createworkspace", "destroyworkspace", "focusedmon",
-          "openwindow", "closewindow", "movewindow", "activespecial", "urgent")
+          "openwindow", "closewindow", "movewindow", "activespecial", "urgent", "configreloaded")   # sonuncusu: kenarlık rengi değişti
 
 def hyprctl(*args):
     return json.loads(subprocess.run(["hyprctl", "-j", *args], capture_output=True, text=True).stdout or "null")
 
 def render():
+    accent = border_colour()
     # Hyprland 0.57+: special workspace'lerde "id" alanı yok
     all_ws = hyprctl("workspaces") or []
     ws = [w for w in all_ws if 0 < w.get("id", 0) <= 20]
@@ -38,7 +37,7 @@ def render():
     for i in ids:
         if i == active:
             # rofi / seçicilerle aynı stil: %15 saydam accent zemin + parlatılmış accent metin, kalın ve bir tık büyük
-            parts.append(f'<span background="{ACCENT}" background_alpha="15%" foreground="{ACCENT_BRIGHT}" weight="heavy" size="large"> {i} </span>')
+            parts.append(f'<span background="{accent}" background_alpha="15%" foreground="{brighten(accent)}" weight="heavy" size="large"> {i} </span>')
         else:
             parts.append(f'<span foreground="{DIM}"> {i} </span>')
     tip = "Workspace pairs — laptop 2N-1, HDMI 2N; scroll to switch both"

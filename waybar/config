@@ -16,14 +16,15 @@
 
     "spacing": 5, // Gaps between modules (4px)
 
+    // Balona tıklayınca panel.py altından uzayan paneli açar (takvim, hava, ses, sistem, güç)
     "modules-left": [
         "custom/logo",    // güç menüsü
         "custom/workspaces",
-        "custom/media",
-        "group/env"       // hava · parlaklık · ses
+        "custom/media",   // parça + ses dalgası
+        "group/levels"    // parlaklık · ses
     ],
     "modules-center": [
-        "clock#date"
+        "group/day"       // saat · hava
     ],
     "modules-right": [
         "group/system",   // cpu · bellek · sıcaklık
@@ -34,9 +35,13 @@
     // -------------------------------------------------------------------------
     // Groups (kategoriler — her grup tek balon)
     // -------------------------------------------------------------------------
-    "group/env": {
+    "group/levels": {
         "orientation": "horizontal",
-        "modules": ["custom/weather", "backlight", "pulseaudio"]
+        "modules": ["backlight", "pulseaudio"]
+    },
+    "group/day": {
+        "orientation": "horizontal",
+        "modules": ["clock#date", "custom/weather"]
     },
     "group/system": {
         "orientation": "horizontal",
@@ -56,22 +61,8 @@
     // Modules
     // -------------------------------------------------------------------------
 
-    "custom/sp1": {
-        "format": " | ",
-        "tooltip": false
-    },
-    "custom/sp2": {
-        "format": " |",
-        "tooltip": false
-    },
-
-    "custom/screenshot_t":{
-        "format":"",
-        "on-click": "~/.config/hypr/scripts/screenshot_region.sh"
-    },
-
     "temperature": {
-        "tooltip-format": "CPU temperature: {temperatureC}°C\nClick: xsensors",
+        "tooltip": false,
         // "thermal-zone": 1,
         "interval": 4,
         //"hwmon-path": "/sys/class/hwmon/hwmon3/temp1_input",
@@ -80,19 +71,19 @@
         "format-critical": "  {temperatureC}°C",
         "format": "{icon}  {temperatureC}°C",
         "format-icons": ["", "", ""],
-        "on-click": "xsensors"
+        "on-click": "~/.config/waybar/panel.py toggle system"
     },
 
     "memory": {
-        "tooltip-format": "Memory: {used:0.1f} / {total:0.1f} GB (%{percentage})\nSwap: {swapUsed:0.1f} / {swapTotal:0.1f} GB\nClick: btop",
+        "tooltip": false,
         "interval": 10,
-        "format": "☰ {used:0.2f} / {total:0.0f} GB",
-        "on-click": "ghostty -e btop"
+        "format": "☰ {used:0.1f} GB",
+        "on-click": "~/.config/waybar/panel.py toggle system"
     },
 
     "battery": {
-        "tooltip-format": "Battery: %{capacity} — {timeTo}\nPower draw: {power}W\nClick: power profile (performance / balanced / power saver)",
-        "on-click": "~/.config/hypr/scripts/powerprofile.sh",
+        "tooltip": false,
+        "on-click": "~/.config/waybar/panel.py toggle power",
         "interval": 2,
         "states": {
             "good": 95,
@@ -110,31 +101,27 @@
             ""
         ]
     },
-    "network": {
-        "format-wifi": "<span color=\"#a6e3a1\">󰇚</span> {bandwidthDownBytes}  <span color=\"#f38ba8\">󰕒</span> {bandwidthUpBytes}",
-        "format-ethernet": "<span color=\"#a6e3a1\">󰇚</span> {bandwidthDownBytes}  <span color=\"#f38ba8\">󰕒</span> {bandwidthUpBytes}",
+    "network": {   // ":>" sabit genişlik: hız değişince çubuk kaymaz
         "interval": 1,
-        "format-linked": "{ifname} (No IP) ",
-        "format": "",
+        "format-icons": ["󰤟", "󰤢", "󰤥", "󰤨"],
+        "format-wifi": "{icon}  {bandwidthDownBytes:>} <span color=\"#a6e3a1\">󰇚</span>  {bandwidthUpBytes:>} <span color=\"#f38ba8\">󰕒</span>",
+        "format-ethernet": "󰈀  {bandwidthDownBytes:>} <span color=\"#a6e3a1\">󰇚</span>  {bandwidthUpBytes:>} <span color=\"#f38ba8\">󰕒</span>",
+        "format-linked": "{ifname} (No IP)",
         "format-disconnected": "󰤭  offline",
-        "format-alt": "{ifname}: {ipaddr}/{cidr}",
-        "on-click": "wl-copy $(ip address show up scope global | grep inet | head -n1 | cut -d/ -f 1 | tr -d [:space:] | cut -c5-)",
-        "tooltip-format": "Network: {ifname}\nIP: {ipaddr}/{cidr}\n󰇚 download {bandwidthDownBits}   󰕒 upload {bandwidthUpBits}\nClick: copy IP",
-        "tooltip-format-wifi": "Wi-Fi: {essid} ({frequency} MHz)\nSignal: {signaldBm} dBm (%{signalStrength})\nIP: {ipaddr}/{cidr}\n󰇚 download {bandwidthDownBits}   󰕒 upload {bandwidthUpBits}\nClick: copy IP",
-        "tooltip-format-disconnected": "No network connection"
+        "tooltip": false,
+        "on-click": "~/.config/waybar/panel.py toggle network"
     },
 
     "backlight": {
-        "tooltip-format": "Screen brightness: %{percent}\nScroll: ±5%",
+        "tooltip": false,
+        "on-click": "~/.config/waybar/panel.py toggle levels",
         "device": "intel_backlight",
         "format": "{icon} {percent}%",
-        "format-alt": "{percent}% {icon}",
-        "format-alt-click": "click-right",
         //"format-icons": ["", ""],
         //"format-icons": ["", ""],
 	"format-icons": [""],
-        "on-scroll-down": "brightnessctl s 5%-",
-        "on-scroll-up": "brightnessctl s +5%"
+        "on-scroll-down": "brightnessctl -q -n300 s 5%-",
+        "on-scroll-up": "brightnessctl -q s +5%"
     },
     "custom/caffeine": {
         "exec": "~/.config/waybar/scripts/caffeine.sh",
@@ -144,28 +131,25 @@
         "on-click": "~/.config/waybar/scripts/caffeine.sh toggle >/dev/null"
     },
     "custom/weather": {
-        "tooltip-format": "Weather (Istanbul, wttr.in)\nClick: open forecast in browser",
+        // Şehir ve gösterilen değerler panelden seçilir (weather.py)
+        "exec": "~/.config/waybar/weather.py bar",
+        "return-type": "json",
+        "escape": true,
         "format": "{}",
-        "on-click": "xdg-open https://wttr.in/Istanbul",
-        "interval": 3600,
-        "exec": "curl -s 'https://wttr.in/Istanbul?format=1'",
-        //"return-type": "json",
-        //"exec": "~/.config/waybar/modules/weather.sh",
-        "exec-if": "ping -c1 -W2 wttr.in"
+        "interval": 900,
+        "signal": 11,
+        "tooltip": false,
+        "on-click": "~/.config/waybar/panel.py toggle weather"
     },
     "custom/media": {
-        "tooltip-format": "Now playing\nClick: play/pause · Scroll: previous/next",
-        "format": "{icon} {text}",
+        "exec": "~/.config/waybar/mediaplayer.py 2>/dev/null",
         "return-type": "json",
-        "exec": "$HOME/.config/waybar/mediaplayer.py 2> /dev/null",
-        "on-click": "playerctl play-pause",
-        "on-scroll-up": "playerctl next",
-        "on-scroll-down": "playerctl previous",
-        "format-icons": {
-            "spotify": "",
-            "default": "🎜"
-        },
-        "escape": true
+        "restart-interval": 2,
+        "format": "{}",
+        "tooltip": false,
+        "on-click": "playerctl -p \"$(cat $XDG_RUNTIME_DIR/waybar-player)\" play-pause",
+        "on-scroll-up": "playerctl -p \"$(cat $XDG_RUNTIME_DIR/waybar-player)\" next",
+        "on-scroll-down": "playerctl -p \"$(cat $XDG_RUNTIME_DIR/waybar-player)\" previous"
     },
 
     "image#touchpad": {
@@ -178,12 +162,11 @@
     },
     "custom/powerprofile": {
         "format": "{}",
-        "exec": "~/.config/hypr/scripts/powerprofile.sh status",
+        "exec": "~/.config/hypr/scripts/powerprofile.sh icon",
         "interval": 30,
         "signal": 8,
-        "tooltip": true,
-        "tooltip-format": "Power profile\nClick: change",
-        "on-click": "~/.config/hypr/scripts/powerprofile.sh"
+        "tooltip": false,
+        "on-click": "~/.config/waybar/panel.py toggle power"
     },
     "custom/logo": {   // simge style.css içinde (icons/cachyos.svg)
         "tooltip": true,
@@ -195,40 +178,19 @@
     "clock#date": {
         "format": "{:%H:%M  %e %b}", // Icon: calendar-alt
         //"format": "{:%I:%M %p  %A %b %d}",
-        "tooltip-format": "<big>{:%d %B %Y, %A}</big>\n<tt><small>{calendar}</small></tt>",
-        "today-format": "<b>{}</b>"
+        "tooltip": false,
+        "on-click": "~/.config/waybar/panel.py toggle calendar"
     },
 
     "cpu": {
-        "tooltip": true,
-        "tooltip-format": "CPU usage: %{usage} @ {max_frequency} GHz\nLoad: {load}",
+        "tooltip": false,
+        "on-click": "~/.config/waybar/panel.py toggle system",
         "interval": 1,
         //"format": " {}%", // Icon: microchip
         "format": "  {usage}%",
         "min-length": 5
     },
 
-    "mpd": {
-        "max-length": 25,
-        "format": "<span foreground='#bb9af7'></span> {title}",
-        "format-paused": " {title}",
-        "format-stopped": "<span foreground='#bb9af7'></span>",
-        "format-disconnected": "",
-        "on-click": "mpc --quiet toggle",
-        "on-click-right": "mpc update; mpc ls | mpc add",
-        "on-click-middle": "alacritty -e ncmpcpp",
-        "on-scroll-up": "mpc --quiet prev",
-        "on-scroll-down": "mpc --quiet next",
-        "smooth-scrolling-threshold": 5,
-        "tooltip-format": "{title} - {artist} ({elapsedTime:%M:%S}/{totalTime:%H:%M:%S})"
-    },
-
-
-    /*"custom/keyboard": {
-        "format": " {}",
-        "interval": 1,
-        "exec": "$HOME/.config/waybar/get_kbdlayout.sh"
-    },*/
 
     "custom/workspaces": {
         "exec": "~/.config/hypr/scripts/workspaces.py",
@@ -263,12 +225,13 @@
             "car": "",
             "default": ["", "", ""]
         },
-        "tooltip-format": "Volume: %{volume} ({desc})\nClick: pavucontrol · Right click: mute mic · Scroll: ±3%",
-        "on-click": "pavucontrol",
+        "tooltip": false,
+        "on-click": "~/.config/waybar/panel.py toggle levels",
         "on-click-right": "pactl set-source-mute @DEFAULT_SOURCE@ toggle"
     },
 
     "tray": {
+        "ignore-list": ["nm-applet"],   // Wi-Fi solda, ağ modülünde
         "tooltip": true,
         "icon-size": 15,
         "spacing": 5

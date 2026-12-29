@@ -3,7 +3,7 @@
 font=Noto Sans 10
 background-color=#000000d1
 text-color=#cdd6f4
-border-color=#b4befe
+border-color=#94b9f3
 border-size=1
 border-radius=12
 padding=10,14
@@ -22,7 +22,7 @@ icon-path=/usr/share/icons/breeze-dark:/usr/share/icons/breeze
 markup=1
 # uygulama adı küçük/soluk, başlık kalın, gövde normal
 format=<span size="small" alpha="55%%">%a</span>\n<b>%s</b>\n%b
-progress-color=over #b4befe40
+progress-color=over #94b9f340
 # sorun ayıklama: makoctl history
 max-history=50
 
