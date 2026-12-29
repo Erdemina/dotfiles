@@ -9,7 +9,7 @@ local scripts  = os.getenv("HOME") .. "/.config/hypr/scripts"
 -- KDE uygulamaları
 local terminal    = "ghostty"
 local fileManager = "dolphin"
-local launcher    = [[rofi -show combi -theme-str 'entry { placeholder: "Search apps, or > for commands"; }']]   -- uygulamalar + ">" komutları (scripts/commands.sh)
+local launcher    = [[rofi -show combi -theme-str 'entry { placeholder: "Search apps, or > for commands"; vertical-align: 0.5; }' -theme-str 'prompt { text-color: @hl-color; margin: 0 0 0 8px; vertical-align: 0.5; font: "JetBrainsMono Nerd Font Propo 17"; }']]   -- uygulamalar + ">" komutları (scripts/commands.sh)
 local lock        = "systemd-cat -t hyprlock hyprlock --immediate-render --no-fade-in"
 local powermenu   = scripts .. "/powermenu.sh"
 
