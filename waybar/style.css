@@ -379,13 +379,7 @@ label:focus {
   background-size: 18px 18px;
   min-width: 26px;
   margin: 0.2em 0 0.2em 0.3em;
-  opacity: 0.9;
-  transition: opacity 0.2s ease;
 }
-#custom-logo:hover { opacity: 1; }
 
-/* ---- Üstüne gelince küme hafifçe aydınlanır ---- */
-#system, #net, #pwr, #env, #clock, #custom-media, #custom-workspaces { transition: background-color 0.2s ease; }
-#system:hover, #net:hover, #pwr:hover, #env:hover, #clock:hover, #custom-media:hover { background-color: #2a2a2e; }
 /* Zemini küme verir; içindeki modüller saydam */
 #env > widget > *, #system > widget > *, #net > widget > *, #pwr > widget > * { background-color: transparent; }
