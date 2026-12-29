@@ -940,7 +940,8 @@ class Network(Page):
 
     @staticmethod
     def bars(signal):
-        return "󰤟󰤢󰤥󰤨"[min(signal // 25, 3)]
+        """Çubuktaki simge ve eşiklerle aynı (waybar/config, "states")"""
+        return "nm-signal-%s" % ("00", "25", "50", "75", "100")[min(signal // 20, 4)]
 
     def net_row(self, ssid, use, icon, security, known):
         name = label(ssid, ellipsize=Pango.EllipsizeMode.END, max_width_chars=1, hexpand=True)
@@ -948,7 +949,7 @@ class Network(Page):
         note = label("disconnect" if use else "saved" if known else "󰌾" if security else "open", "dim", "small", x=1.0)
         b = button("", lambda: self.pick(ssid, use, security, known))
         b.remove(b.get_child())
-        b.add(row(label(icon, "icon", *(["accent"] if use else [])), name, note, expand=name))
+        b.add(row(Gtk.Image(icon_name=icon, pixel_size=16), name, note, expand=name))
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
         box.pack_start(b, False, False, 0)
         box.ssid = ssid

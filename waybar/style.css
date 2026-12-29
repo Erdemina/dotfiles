@@ -63,6 +63,18 @@ window#waybar.hidden { opacity: 0.2; }
 #temperature { color: #e0705c; }
 #temperature.critical { color: #f53c3c; }
 #network { color: #b48ead; min-width: 120px; }
+/* Wi-Fi simgesi: tepsideki nm-applet simgesinin aynısı, sinyal gücüne göre */
+#net > widget > #network.wifi {
+  background-repeat: no-repeat;
+  background-position: 6px center;
+  background-size: 16px 16px;
+  padding-left: 28px;
+}
+#network.wifi.signal0 { background-image: -gtk-icontheme("nm-signal-00"); }
+#network.wifi.signal25 { background-image: -gtk-icontheme("nm-signal-25"); }
+#network.wifi.signal50 { background-image: -gtk-icontheme("nm-signal-50"); }
+#network.wifi.signal75 { background-image: -gtk-icontheme("nm-signal-75"); }
+#network.wifi.signal100 { background-image: -gtk-icontheme("nm-signal-100"); }
 #network.disconnected { color: #f53c3c; }
 #custom-powerprofile { color: #a6e3a1; }
 #custom-caffeine { color: #6c7086; }

@@ -103,8 +103,8 @@
     },
     "network": {   // ":>" sabit genişlik: hız değişince çubuk kaymaz
         "interval": 1,
-        "format-icons": ["󰤟", "󰤢", "󰤥", "󰤨"],
-        "format-wifi": "{icon}  {bandwidthDownBytes:>} <span color=\"#a6e3a1\">󰇚</span>  {bandwidthUpBytes:>} <span color=\"#f38ba8\">󰕒</span>",
+        "states": {"signal0": 0, "signal25": 20, "signal50": 40, "signal75": 60, "signal100": 80},   // simge style.css içinde
+        "format-wifi": "{bandwidthDownBytes:>} <span color=\"#a6e3a1\">󰇚</span>  {bandwidthUpBytes:>} <span color=\"#f38ba8\">󰕒</span>",
         "format-ethernet": "󰈀  {bandwidthDownBytes:>} <span color=\"#a6e3a1\">󰇚</span>  {bandwidthUpBytes:>} <span color=\"#f38ba8\">󰕒</span>",
         "format-linked": "{ifname} (No IP)",
         "format-disconnected": "󰤭  offline",
