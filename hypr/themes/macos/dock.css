@@ -1,7 +1,0 @@
-window { background: rgba(255, 255, 255, 0.24); border-radius: 22px; border: 1px solid rgba(255, 255, 255, 0.35); }
-#box { padding: 7px 8px; }
-button, image { background: none; border: none; box-shadow: none; color: #ffffff; }
-button { padding: 3px; margin: 0 3px; font-size: 12px; }
-button:hover { background: rgba(255, 255, 255, 0.22); border-radius: 13px; }
-button:focus { box-shadow: none; }
-#active { background: rgba(255, 255, 255, 0.14); border-radius: 13px; }

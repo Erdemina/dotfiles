@@ -27,8 +27,6 @@ EVENTS = ("workspace", "createworkspace", "destroyworkspace", "focusedmon",
 def hyprctl(*args):
     return json.loads(subprocess.run(["hyprctl", "-j", *args], capture_output=True, text=True).stdout or "null")
 
-PLAIN = "--plain" in sys.argv   # macOS teması: tek renk, zeminsiz
-
 def render():
     # Hyprland 0.57+: special workspace'lerde "id" alanı yok
     all_ws = hyprctl("workspaces") or []
@@ -38,9 +36,7 @@ def render():
     ids = sorted({(w["id"] + 1) // 2 for w in ws} | ({active} if active else set()))
     parts = []
     for i in ids:
-        if PLAIN:
-            parts.append(f'<span weight="heavy"> {i} </span>' if i == active else f'<span alpha="55%"> {i} </span>')
-        elif i == active:
+        if i == active:
             # rofi / seçicilerle aynı stil: %15 saydam accent zemin + parlatılmış accent metin, kalın ve bir tık büyük
             parts.append(f'<span background="{ACCENT}" background_alpha="15%" foreground="{ACCENT_BRIGHT}" weight="heavy" size="large"> {i} </span>')
         else:

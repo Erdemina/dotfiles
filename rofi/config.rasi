@@ -104,6 +104,3 @@ message {
     background-color: red;
     border: 0px solid;
 }
-
-/* macOS teması açıkken theme.sh bu bağı kurar; yoksa atlanır */
-?import "~/.config/rofi/active-theme.rasi"

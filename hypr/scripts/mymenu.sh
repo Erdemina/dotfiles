@@ -8,7 +8,6 @@ USER_DIRS=("$HOME/scripts")
 items() {
     printf '󰒓  Settings\t%s\n'        "$S/settings.sh"
     printf '󰸉  Wallpaper\t%s pick\n'   "$S/wallpaper.sh"
-    printf '󰔎  Theme: switch to %s\t%s\n' "$([ "$("$S/theme.sh" current)" = macos ] && echo Klasik || echo macOS)" "$S/theme.sh"
     printf '󰄀  Screenshot\t%s menu\n'  "$S/screenshot.sh"
     printf '󰓅  Power profile\t%s\n'   "$S/powerprofile.sh"
     printf '󰐥  Power menu\t%s\n'      "$S/powermenu.sh"
