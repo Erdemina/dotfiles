@@ -384,21 +384,8 @@ label:focus {
 }
 #custom-logo:hover { opacity: 1; }
 
-/* ---- Çekmeceler: üstüne gelince açılan modüller ---- */
-#sound,
-#sound > widget > * { background-color: transparent; margin: 0; padding: 0; }
-#sound #pulseaudio { padding: 0 7px; }
-.drawer {
-  background-color: transparent;
-  border-radius: 0;
-  margin: 0;
-  padding: 0 7px;
-}
-#network.icon { min-width: 0; padding: 0 5px; }
+/* ---- Üstüne gelince küme hafifçe aydınlanır ---- */
 #system, #net, #pwr, #env, #clock, #custom-media, #custom-workspaces { transition: background-color 0.2s ease; }
 #system:hover, #net:hover, #pwr:hover, #env:hover, #clock:hover, #custom-media:hover { background-color: #2a2a2e; }
-/* Hep görünen modül kümenin sonunda durur; kapalıyken solunda ayırıcı çizgi kalmasın */
-#system > widget > #cpu, #net > widget > #network.icon, #pwr > widget > #battery { border-left: none; }
-/* Zemini küme verir; içindeki modüller her zaman saydam */
-#env #custom-weather, #sound #pulseaudio, #sound #backlight, #system #cpu, #system #memory, #system #temperature,
-#net #network, #net #tray, #pwr #battery, #pwr #custom-powerprofile, #pwr #custom-caffeine { background-color: transparent; }
+/* Zemini küme verir; içindeki modüller saydam */
+#env > widget > *, #system > widget > *, #net > widget > *, #pwr > widget > * { background-color: transparent; }

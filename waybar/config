@@ -26,9 +26,9 @@
         "clock#date"
     ],
     "modules-right": [
-        "group/system",   // cpu · üstüne gelince bellek, sıcaklık
-        "group/net",      // Wi-Fi · üstüne gelince hız, tray
-        "group/pwr"       // pil · üstüne gelince güç profili, touchpad, caffeine
+        "group/system",   // cpu · bellek · sıcaklık
+        "group/net",      // ağ hızı · tray
+        "group/pwr"       // pil · güç profili · touchpad · caffeine
     ],
 
     // -------------------------------------------------------------------------
@@ -36,27 +36,18 @@
     // -------------------------------------------------------------------------
     "group/env": {
         "orientation": "horizontal",
-        "modules": ["custom/weather", "group/sound"]
-    },
-    // Çekmece: ilk modül hep görünür, ötekiler üstüne gelince kayarak açılır
-    "group/sound": {
-        "orientation": "horizontal",
-        "drawer": { "transition-duration": 280, "children-class": "drawer" },
-        "modules": ["pulseaudio", "backlight"]
+        "modules": ["custom/weather", "backlight", "pulseaudio"]
     },
     "group/system": {
         "orientation": "horizontal",
-        "drawer": { "transition-duration": 280, "children-class": "drawer", "transition-left-to-right": false },
         "modules": ["cpu", "memory", "temperature"]
     },
     "group/net": {
         "orientation": "horizontal",
-        "drawer": { "transition-duration": 280, "children-class": "drawer", "transition-left-to-right": false },
-        "modules": ["network#icon", "network", "tray"]
+        "modules": ["network", "tray"]
     },
     "group/pwr": {
         "orientation": "horizontal",
-        "drawer": { "transition-duration": 280, "children-class": "drawer", "transition-left-to-right": false },
         "modules": ["battery", "custom/powerprofile", "image#touchpad", "custom/caffeine"]
     },
 
@@ -193,18 +184,6 @@
         "tooltip": true,
         "tooltip-format": "Power profile\nClick: change",
         "on-click": "~/.config/hypr/scripts/powerprofile.sh"
-    },
-    "network#icon": {
-        "interval": 5,
-        "format-wifi": "{icon}",
-        "format-icons": ["󰤯", "󰤟", "󰤢", "󰤥", "󰤨"],
-        "format-ethernet": "󰈀",
-        "format-linked": "󰈀",
-        "format-disconnected": "󰤭",
-        "tooltip-format": "{ifname}: {ipaddr}",
-        "tooltip-format-wifi": "{essid}  %{signalStrength}\n{ipaddr}",
-        "tooltip-format-disconnected": "No network connection",
-        "on-click": "nm-connection-editor"
     },
     "custom/logo": {   // simge style.css içinde (icons/cachyos.svg)
         "tooltip": true,
