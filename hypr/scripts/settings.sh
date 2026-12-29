@@ -19,7 +19,7 @@ setlua() {   # setlua <file> <key> <value>  → rewrites "key = value," line
 luaflag() { grep -oE "$1\s*=\s*\{ enabled = (true|false)" "$H/lookandfeel.lua" | grep -oE 'true|false'; }
 onoff() { [ "$1" = true ] && echo on || echo off; }
 notify() { command -v notify-send >/dev/null && notify-send -a "Hyprland Settings" "$1" "${2:-}"; }
-restart_waybar() { pkill -x waybar; pkill -f "$WB/mediaplayer.py"; pkill -f "$S/workspaces.py"; setsid waybar >/dev/null 2>&1 & }
+restart_waybar() { pkill -x waybar; pkill -f "$WB/mediaplayer.py"; pkill -f "$S/workspaces.py"; setsid "$S/bar.sh" >/dev/null 2>&1 & }
 waybar_font() { grep -m1 -oE 'font-size: [0-9]+px' "$WB/style.css" | grep -oE '[0-9]+'; }
 
 # Kenarlık renk ön ayarları "Ad (c1→c2)" — gradyan c1→c2; c1 ayrıca mako/rofi/ghostty/waybar vurgu rengi olur

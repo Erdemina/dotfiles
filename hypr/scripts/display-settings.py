@@ -161,7 +161,7 @@ def set_waybar_outputs(outputs):
 def restart_waybar(outputs):
     subprocess.run(["pkill", "-x", "waybar"], capture_output=True)
     if outputs:
-        subprocess.Popen(["waybar"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+        subprocess.Popen([str(Path(__file__).with_name("bar.sh"))], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
 
 
 def sync_waybar():

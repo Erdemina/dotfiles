@@ -1,0 +1,173 @@
+// macOS çubuğu. Burada olmayan her ayar (ekranlar dahil) klasik config'den gelir.
+{
+    "include": [
+        "~/.config/waybar/config"
+    ],
+    "height": 30,
+    "margin-left": 0,
+    "margin-right": 0,
+    "margin-bottom": 0,
+    "margin-top": 0,
+    "spacing": 0,
+    "modules-left": [
+        "custom/logo",
+        "hyprland/window",
+        "custom/workspaces"
+    ],
+    "modules-center": [],
+    "modules-right": [
+        "custom/media",
+        "custom/weather",
+        "group/more",
+        "bluetooth",
+        "pulseaudio#mac",
+        "network#mac",
+        "battery#mac",
+        "custom/search",
+        "custom/cc",
+        "clock#mac"
+    ],
+    "custom/logo": {
+        "format": "<span font='JetBrainsMono Nerd Font Propo 13'></span>",
+        "tooltip-format": "Power menu",
+        "on-click": "~/.config/hypr/scripts/powermenu.sh"
+    },
+    "hyprland/window": {
+        "format": "{class}",
+        "separate-outputs": true,
+        "icon": false,
+        "tooltip": false,
+        "rewrite": {
+            "": "Hyprland",
+            "com.mitchellh.ghostty": "Ghostty",
+            "google-chrome": "Google Chrome",
+            "ai.opencode.desktop": "OpenCode",
+            "org.kde.dolphin": "Dolphin",
+            "code": "Code",
+            "spotify": "Spotify",
+            "discord": "Discord",
+            "org\\.kde\\.(.*)": "$1"
+        }
+    },
+    "custom/workspaces": {
+        "exec": "~/.config/hypr/scripts/workspaces.py --plain"
+    },
+    "custom/media": {
+        "max-length": 32
+    },
+    "group/more": {
+        "orientation": "horizontal",
+        "drawer": {
+            "transition-duration": 250,
+            "transition-left-to-right": false
+        },
+        "modules": [
+            "custom/more",
+            "tray",
+            "cpu#mac",
+            "memory#mac",
+            "temperature#mac"
+        ]
+    },
+    "custom/more": {
+        "format": "<span font='JetBrainsMono Nerd Font Propo 13'>󰅁</span>",
+        "tooltip-format": "System and tray icons"
+    },
+    "cpu#mac": {
+        "interval": 2,
+        "format": "CPU {usage}%",
+        "on-click": "ghostty -e btop"
+    },
+    "memory#mac": {
+        "interval": 10,
+        "format": "{used:0.1f} GB",
+        "tooltip-format": "{used:0.1f} / {total:0.1f} GB",
+        "on-click": "ghostty -e btop"
+    },
+    "temperature#mac": {
+        "interval": 4,
+        "critical-threshold": 80,
+        "format": "{temperatureC}°"
+    },
+    "bluetooth": {
+        "format": "<span font='JetBrainsMono Nerd Font Propo 12'>󰂯</span>",
+        "format-disabled": "<span font='JetBrainsMono Nerd Font Propo 12'>󰂲</span>",
+        "format-off": "<span font='JetBrainsMono Nerd Font Propo 12'>󰂲</span>",
+        "format-connected": "<span font='JetBrainsMono Nerd Font Propo 12'>󰂱</span>",
+        "tooltip-format": "Bluetooth: {status}",
+        "tooltip-format-connected": "{device_enumerate}",
+        "tooltip-format-enumerate-connected": "{device_alias}",
+        "on-click": "blueman-manager"
+    },
+    "pulseaudio#mac": {
+        "scroll-step": 3,
+        "max-volume": 150,
+        "ignored-sinks": [
+            "Easy Effects Sink"
+        ],
+        "format": "{icon}",
+        "format-muted": "<span font='JetBrainsMono Nerd Font Propo 12'>󰝟</span>",
+        "format-icons": {
+            "default": [
+                "<span font='JetBrainsMono Nerd Font Propo 12'>󰕿</span>",
+                "<span font='JetBrainsMono Nerd Font Propo 12'>󰖀</span>",
+                "<span font='JetBrainsMono Nerd Font Propo 12'>󰕾</span>"
+            ]
+        },
+        "tooltip-format": "Volume: %{volume} ({desc})",
+        "on-click": "pavucontrol"
+    },
+    "network#mac": {
+        "interval": 5,
+        "format-wifi": "{icon}",
+        "format-icons": [
+            "<span font='JetBrainsMono Nerd Font Propo 12'>󰤯</span>",
+            "<span font='JetBrainsMono Nerd Font Propo 12'>󰤟</span>",
+            "<span font='JetBrainsMono Nerd Font Propo 12'>󰤢</span>",
+            "<span font='JetBrainsMono Nerd Font Propo 12'>󰤥</span>",
+            "<span font='JetBrainsMono Nerd Font Propo 12'>󰤨</span>"
+        ],
+        "format-ethernet": "<span font='JetBrainsMono Nerd Font Propo 12'>󰈀</span>",
+        "format-linked": "<span font='JetBrainsMono Nerd Font Propo 12'>󰈀</span>",
+        "format-disconnected": "<span font='JetBrainsMono Nerd Font Propo 12'>󰤭</span>",
+        "tooltip-format": "{ifname}  {ipaddr}\n↓ {bandwidthDownBytes}  ↑ {bandwidthUpBytes}",
+        "tooltip-format-wifi": "{essid}  %{signalStrength}\n{ipaddr}\n↓ {bandwidthDownBytes}  ↑ {bandwidthUpBytes}",
+        "tooltip-format-disconnected": "No network connection",
+        "on-click": "nm-connection-editor"
+    },
+    "battery#mac": {
+        "interval": 5,
+        "states": {
+            "warning": 30,
+            "critical": 15
+        },
+        "format": "{capacity}%  {icon}",
+        "format-charging": "{capacity}%  <span font='JetBrainsMono Nerd Font Propo 12'>󰂄</span>",
+        "format-plugged": "{capacity}%  <span font='JetBrainsMono Nerd Font Propo 12'>󰂄</span>",
+        "format-icons": [
+            "<span font='JetBrainsMono Nerd Font Propo 12'>󰁺</span>",
+            "<span font='JetBrainsMono Nerd Font Propo 12'>󰁼</span>",
+            "<span font='JetBrainsMono Nerd Font Propo 12'>󰁾</span>",
+            "<span font='JetBrainsMono Nerd Font Propo 12'>󰂀</span>",
+            "<span font='JetBrainsMono Nerd Font Propo 12'>󰂂</span>",
+            "<span font='JetBrainsMono Nerd Font Propo 12'>󰁹</span>"
+        ],
+        "tooltip-format": "{timeTo}\n{power} W",
+        "on-click": "~/.config/hypr/scripts/powerprofile.sh"
+    },
+    "custom/search": {
+        "format": "<span font='JetBrainsMono Nerd Font Propo 12'>󰍉</span>",
+        "tooltip": false,
+        "on-click": "rofi -show drun"
+    },
+    "custom/cc": {
+        "format": "<span font='JetBrainsMono Nerd Font Propo 14'>󰔡</span>",
+        "tooltip-format": "Control centre",
+        "on-click": "swaync-client -t -sw"
+    },
+    "clock#mac": {
+        "format": "{:%a %e %b  %H:%M}",
+        "tooltip-format": "<tt><small>{calendar}</small></tt>",
+        "on-click": "swaync-client -t -sw"
+    }
+}

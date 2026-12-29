@@ -7,7 +7,7 @@ hl.on("hyprland.start", function()
 
     hl.exec_cmd(scripts .. "/wallpaper.sh apply")          -- KDE'deki duvar kağıdı → hyprpaper
     hl.exec_cmd(scripts .. "/display-settings.py --watch") -- bağlı ekranlara göre Waybar'ı başlat ve güncelle
-    hl.exec_cmd("mako")
+    hl.exec_cmd(scripts .. "/theme.sh start")              -- bildirim programı ve dock (temaya göre)
     hl.exec_cmd("hypridle")
     hl.exec_cmd("/usr/lib/polkit-kde-authentication-agent-1")  -- KDE'nin yetki penceresi
     hl.exec_cmd("/usr/lib/pam_kwallet_init") -- Giriş parolasını şifreli kasaya aktar

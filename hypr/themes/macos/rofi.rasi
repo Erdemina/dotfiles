@@ -1,0 +1,16 @@
+/* macOS: Spotlight görünümü (config.rasi üstüne) */
+* {
+    font: "Adwaita Sans 13";
+    b-radius: 14px;
+    hl-color: #FFFFFFFF;
+    hl-bg-color: #0A84FFFF;
+    alt-color: #00000000;
+    wbg-color: #282A3CA6;
+    fgp-color: #FFFFFF99;
+    w-border: 1px solid;
+    w-border-color: #FFFFFF47;
+    w-padding: 10px;
+}
+window { width: 600px; border-radius: 24px; }
+inputbar { padding: 8px 8px 10px 8px; }
+prompt, entry { font: "Adwaita Sans 17"; }

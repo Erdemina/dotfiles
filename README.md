@@ -72,6 +72,7 @@ Priority: custom shortcuts from my KDE setup → KDE defaults → old dotfiles.
 | `Print` / `Meta+Shift+Print` / `Meta+Print` | screenshot full / region / window (satty) · `Meta+Shift+W` region |
 | `Meta+L` | lock · `Meta+M`, `Ctrl+Alt+Del` power menu |
 | `Meta+I` | settings menu · `Meta+Shift+B` wallpaper picker (syncs to KDE) · `Meta+Shift+N` dismiss notifications |
+| `Meta+Shift+A` | switch theme: Klasik ↔ macOS (`hypr/scripts/theme.sh`; macOS files in `hypr/themes/macos`) |
 | 3-finger swipe | workspaces (horizontal), fullscreen (up), close (down) |
 
 `hyprctl binds` lists everything with descriptions.

@@ -25,7 +25,8 @@ hl.bind("CTRL + ALT + H", hl.dsp.exec_cmd("erdem-memory web"), { description = "
 hl.bind(mod .. " + M",      hl.dsp.exec_cmd(powermenu),   { description = "Power menu" })
 hl.bind("CTRL + ALT + Delete", hl.dsp.exec_cmd(powermenu), { description = "Power menu" })
 hl.bind(mod .. " + SHIFT + B", hl.dsp.exec_cmd(scripts .. "/wallpaper.sh pick"), { description = "Wallpaper picker (synced with KDE)" })
-hl.bind(mod .. " + SHIFT + N", hl.dsp.exec_cmd("makoctl dismiss --all"), { description = "Dismiss notifications" })
+hl.bind(mod .. " + SHIFT + N", hl.dsp.exec_cmd(scripts .. "/theme.sh dismiss"), { description = "Dismiss notifications" })
+hl.bind(mod .. " + SHIFT + A", hl.dsp.exec_cmd(scripts .. "/theme.sh"), { description = "Switch theme (Klasik / macOS)" })
 hl.bind(mod .. " + I",         hl.dsp.exec_cmd(scripts .. "/settings.sh"), { description = "Hyprland settings menu" })
 hl.bind(mod .. " + SHIFT + M", hl.dsp.exec_cmd(scripts .. "/mymenu.sh"),   { description = "My Menu (own scripts + tools)" })
 

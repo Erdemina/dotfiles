@@ -72,6 +72,7 @@ CachyOS veya Arch, KDE Plasma 6 kurulu, Wayland. Hyprland ≥ 0.55 (Lua config).
 | `Print` / `Meta+Shift+Print` / `Meta+Print` | görüntü tam / bölge / pencere (satty) · `Meta+Shift+W` bölge |
 | `Meta+L` | kilitle · `Meta+M`, `Ctrl+Alt+Del` güç menüsü |
 | `Meta+I` | ayar menüsü · `Meta+Shift+B` duvar kağıdı seçici (KDE'ye de yazar) · `Meta+Shift+N` bildirimleri kapat |
+| `Meta+Shift+A` | tema değiştir: Klasik ↔ macOS (`hypr/scripts/theme.sh`; macOS dosyaları `hypr/themes/macos`) |
 | 3 parmak kaydırma | çalışma alanı (yatay), tam ekran (yukarı), kapat (aşağı) |
 
 `hyprctl binds` hepsini açıklamalarıyla listeler.

@@ -1,0 +1,105 @@
+{
+  "$schema": "/etc/xdg/swaync/configSchema.json",
+  "ignore-gtk-theme": true,
+  "cssPriority": "user",
+  "positionX": "right",
+  "positionY": "top",
+  "layer": "overlay",
+  "control-center-layer": "overlay",
+  "layer-shell-cover-screen": true,
+  "control-center-margin-top": 6,
+  "control-center-margin-right": 10,
+  "control-center-margin-bottom": 10,
+  "control-center-width": 380,
+  "fit-to-screen": false,
+  "control-center-height": 720,
+  "notification-window-width": 380,
+  "timeout": 5,
+  "timeout-low": 3,
+  "timeout-critical": 0,
+  "notification-grouping": true,
+  "image-visibility": "when-available",
+  "transition-time": 150,
+  "text-empty": "No notifications",
+  "hide-on-clear": false,
+  "notification-visibility": {
+    "volume": {
+      "state": "transient",
+      "app-name": "^Volume$"
+    },
+    "brightness": {
+      "state": "transient",
+      "app-name": "^Brightness$"
+    }
+  },
+  "widgets": [
+    "buttons-grid",
+    "backlight",
+    "volume",
+    "mpris",
+    "title",
+    "dnd",
+    "notifications"
+  ],
+  "widget-config": {
+    "title": {
+      "text": "Notifications",
+      "clear-all-button": true,
+      "button-text": "Clear"
+    },
+    "dnd": {
+      "text": "Do Not Disturb"
+    },
+    "backlight": {
+      "label": "󰃟",
+      "device": "intel_backlight",
+      "min": 5
+    },
+    "volume": {
+      "label": "󰕾"
+    },
+    "mpris": {
+      "autohide": true,
+      "show-album-art": "when-available"
+    },
+    "buttons-grid": {
+      "buttons-per-row": 2,
+      "actions": [
+        {
+          "label": "󰖩  Wi-Fi",
+          "type": "toggle",
+          "command": "sh -c '[ $SWAYNC_TOGGLE_STATE = true ] && nmcli radio wifi on || nmcli radio wifi off'",
+          "update-command": "sh -c '[ $(nmcli radio wifi) = enabled ] && echo true || echo false'"
+        },
+        {
+          "label": "󰂯  Bluetooth",
+          "type": "toggle",
+          "command": "sh -c '[ $SWAYNC_TOGGLE_STATE = true ] && bluetoothctl power on || bluetoothctl power off'",
+          "update-command": "sh -c 'bluetoothctl show | grep -q Powered:.yes && echo true || echo false'"
+        },
+        {
+          "label": "󰅶  Keep awake",
+          "type": "toggle",
+          "command": "sh -c '~/.config/waybar/scripts/caffeine.sh toggle'",
+          "update-command": "sh -c 'systemctl --user --quiet is-active caffeine-idle.service && echo true || echo false'"
+        },
+        {
+          "label": "󰟸  Touchpad",
+          "type": "toggle",
+          "command": "sh -c '[ $SWAYNC_TOGGLE_STATE = true ] && ~/.config/hypr/scripts/touchpad.sh on || ~/.config/hypr/scripts/touchpad.sh off'",
+          "update-command": "sh -c '~/.config/hypr/scripts/touchpad.sh status | grep -q Touchpad:.ON && echo true || echo false'"
+        },
+        {
+          "label": "󰓅  Power profile",
+          "type": "normal",
+          "command": "sh -c 'swaync-client -cp; ~/.config/hypr/scripts/powerprofile.sh'"
+        },
+        {
+          "label": "󰒓  Settings",
+          "type": "normal",
+          "command": "sh -c 'swaync-client -cp; ~/.config/hypr/scripts/settings.sh'"
+        }
+      ]
+    }
+  }
+}
