@@ -107,6 +107,12 @@ try:
         page.shuffle.clicked(); page.loop.clicked(); wait(700)
         assert page.player.props.shuffle and page.player.props.loop_status == panel.Playerctl.LoopStatus.PLAYLIST
         page.pin.clicked(); assert page.panel.cover.on
+        real, answer = panel.hypr, {"clients": []}        # scratchpad açıkken yüzen kapak gizlenir
+        panel.hypr = lambda what: answer[what]
+        for name, hidden in (("", False), ("special:magic", True)):
+            answer["monitors"] = [{"specialWorkspace": {"name": ""}}, {"specialWorkspace": {"name": name}}]
+            assert panel.Cover.scratchpad_open() == hidden, name
+        panel.hypr = real
         os.kill(fake, 9); wait(700)                       # oynatıcı kapandı: düğmeler hata vermez
         page.play.clicked(); wait(100)
         assert page.clock(3725) == "1:02:05"

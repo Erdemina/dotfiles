@@ -1329,8 +1329,30 @@ class Cover(PlayerLink, Gtk.Window):
         self.connect("scroll-event", self.on_scroll)
         self.connect("enter-notify-event", lambda *_: self.set_hover(True))
         self.connect("leave-notify-event", lambda *_: self.grab or self.set_hover(False))
+        self.watch()
         if self.on:
             self.switch(True)
+
+    def watch(self):
+        """Scratchpad açılıp kapanınca beklemeden gizlenir ya da geri gelir (Hyprland olay soketi)."""
+        s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        try:
+            s.connect("%s/hypr/%s/.socket2.sock" % (os.environ["XDG_RUNTIME_DIR"], os.environ["HYPRLAND_INSTANCE_SIGNATURE"]))
+        except (OSError, KeyError):
+            return                                        # tick yine de saniyede bir bakar
+        s.setblocking(False)
+
+        def on_event(*_):
+            try:
+                data = s.recv(65536)
+            except BlockingIOError:
+                return True
+            except OSError:
+                return False
+            if b"activespecial" in data and self.on:
+                self.tick()
+            return bool(data)
+        GLib.io_add_watch(s.fileno(), GLib.IO_IN | GLib.IO_HUP, on_event)
 
     def switch(self, on):
         self.on = on
@@ -1356,9 +1378,17 @@ class Cover(PlayerLink, Gtk.Window):
         except (OSError, ValueError, KeyError):
             return False
 
+    @staticmethod
+    def scratchpad_open():
+        """Bir ekranda scratchpad (Meta+S) açık mı?"""
+        try:
+            return any(m["specialWorkspace"]["name"] for m in hypr("monitors"))
+        except (OSError, ValueError, KeyError):
+            return False
+
     def tick(self):
-        """Oynatıcı kapalıysa ya da klip penceresi açıksa kapak gizlenir, sonra geri gelir."""
-        if self.video_open() or not self.link() or self.player.props.playback_status == Playerctl.PlaybackStatus.STOPPED or not self.do("get_title"):
+        """Oynatıcı kapalıysa, klip penceresi ya da scratchpad açıksa kapak gizlenir, sonra geri gelir."""
+        if self.scratchpad_open() or self.video_open() or not self.link() or self.player.props.playback_status == Playerctl.PlaybackStatus.STOPPED or not self.do("get_title"):
             self.hide()
             return True
         text = self.do("get_title") or "", self.do("get_artist") or ""
