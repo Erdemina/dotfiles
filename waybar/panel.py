@@ -774,7 +774,7 @@ class Levels(Page):
     WIDTH = 360
 
     def build(self):
-        self.light = Slider("󰃠", "Brightness", 100, lambda v: (BRIGHTNESS, "set", str(v)), low=10)
+        self.light = Slider("󰃠", "Brightness", 100, lambda v: (BRIGHTNESS, "set", str(v)))
         self.out = Slider("󰕾", "Output", 150, lambda v: ("pactl", "set-sink-volume", "@DEFAULT_SINK@", "%d%%" % v),
                           lambda: self.act("set-sink-mute", "@DEFAULT_SINK@", "toggle"))
         self.mic = Slider("󰍬", "Microphone", 100, lambda v: ("pactl", "set-source-volume", "@DEFAULT_SOURCE@", "%d%%" % v),

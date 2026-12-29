@@ -1,11 +1,10 @@
 #!/usr/bin/env bash
 # Ekran parlaklığı: tuşlar, waybar ve panel.py aynı ölçeği buradan alır
-#   brightness.sh up | down [quiet]   5'in katına gider (quiet: OSD bildirimi yok)
+#   brightness.sh up | down [quiet]   10'un katına gider (quiet: OSD bildirimi yok)
 #   brightness.sh set <yüzde>
 #   brightness.sh get | watch         yüzdeyi yazar; watch her değişimde yeniden yazar
-# Ölçek göze göre eğrilidir (4. kuvvet). En düşük %10: panelin görünen en kısık hali
+# Ölçek göze göre eğrilidir (4. kuvvet). %0 ışığı tamamen kapatır; %10'un altı gözle ayırt edilmez, adım bu yüzden 10
 set -u
-MIN=10
 DEV="${BACKLIGHT:-$(printf '%s\n' /sys/class/backlight/* | head -n1)}"
 read -r MAX < "$DEV/max_brightness" || exit 1
 osd() { notify-send -a Brightness -h string:x-canonical-private-synchronous:brightness -t 1200 -i "$1" "$2" "${3:-}" & }
@@ -14,14 +13,14 @@ bar() {   # bar <yüzde> → ▰▰▰▱▱ (100% = tam)
     for ((i = 0; i < 15; i++)); do [ $i -lt $n ] && s+="▰" || s+="▱"; done
     printf '%s' "$s"
 }
-get() { local raw; read -r raw < "$DEV/brightness"; awk -v r="$raw" -v m="$MAX" 'BEGIN { printf "%d\n", 100 * (r / m) ^ 0.25 + 0.5 }'; }
+get() { local raw; read -r raw < "$DEV/brightness"; awk -v r="$raw" -v m="$MAX" 'BEGIN { printf "%d\n", r <= 1 ? r * 5 : 100 * (r / m) ^ 0.25 + 0.5 }'; }
 put() {   # put <yüzde> → pct
-    pct=$1; [ "$pct" -lt $MIN ] && pct=$MIN; [ "$pct" -gt 100 ] && pct=100
-    brightnessctl -q -c backlight -d "${DEV##*/}" set "$(awk -v p="$pct" -v m="$MAX" 'BEGIN { printf "%d", m * (p / 100) ^ 4 + 0.5 }')"
+    pct=$1; [ "$pct" -lt 0 ] && pct=0; [ "$pct" -gt 100 ] && pct=100
+    brightnessctl -q -c backlight -d "${DEV##*/}" -n0 set "$(awk -v p="$pct" -v m="$MAX" 'BEGIN { r = int(m * (p / 100) ^ 4 + 0.5); print (p > 0 && r < 1) ? 1 : r }')"
 }
 case "${1:-}" in
-    up)   put $(( ($(get) / 5 + 1) * 5 )) ;;
-    down) put $(( ($(get) - 1) / 5 * 5 )) ;;
+    up)   put $(( ($(get) / 10 + 1) * 10 )) ;;
+    down) put $(( ($(get) + 9) / 10 * 10 - 10 )) ;;
     set)  [[ "${2:-}" =~ ^[0-9]{1,3}$ ]] || { echo "usage: $0 set <0-100>"; exit 1; }
           put "$((10#$2))"; exit ;;
     get)  get; exit ;;
