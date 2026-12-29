@@ -2,6 +2,7 @@
 """Waybar'ın altından uzayan paneller: balonun tıklanan bölümü aşağı doğru büyür.
 
   panel.py toggle media|calendar|weather|levels|system|network|power    aç / kapat (süreç yoksa başlatır)
+  panel.py cover-off                                      iğneye yeniden basmak gibi: yüzen kapak çubuğa döner (Meta+C)
   panel.py daemon                                         arka plan süreci
 
 Kapatma: Esc, dışarı tıklama ya da aynı modüle yeniden tıklama. Başka modüle tıklayınca panel oraya kayar.
@@ -35,6 +36,8 @@ if __name__ == "__main__":
         null = os.open(os.devnull, os.O_RDWR)
         for fd in (0, 1, 2):
             os.dup2(null, fd)
+    elif sys.argv[1:] == ["cover-off"]:
+        sys.exit(0 if client("cover-off") else 1)
     elif sys.argv[1:] != ["daemon"]:
         print(__doc__); sys.exit(2)
 
@@ -1296,7 +1299,7 @@ PAGES = dict(zip(NAMES, (Media, Calendar, Weather, Levels, System, Network, Powe
 
 # ── yüzen kapak ──────────────────────────────────────────────────────────
 class Cover(PlayerLink, Gtk.Window):
-    """Ekranda yüzen albüm kapağı. Sürükle: taşı · tekerlek: boyut · üstüne gelince: düğmeler (göz onları gizler) · kapatma: oynatıcıdaki iğne."""
+    """Ekranda yüzen albüm kapağı. Sürükle: taşı · tekerlek: boyut · üstüne gelince: düğmeler (göz onları gizler) · çubuğa döndürme: üstündeyken Meta+C ya da oynatıcıdaki iğne."""
     STATE = os.path.join(os.path.dirname(weather.STATE), "cover.json")
     LOW, HIGH, EDGE = 110, 420, 8                         # en küçük, en büyük, ekran kenarı payı
 
@@ -1857,6 +1860,11 @@ def daemon(first=None):
         name = s.recv(64).decode()
         if name in PAGES:
             show(name)
+        elif name == "cover-off":
+            if panel.cover.on and isinstance(panel.page, Media):
+                panel.page.toggle_float()                # açık oynatıcıdaki iğnenin rengi de değişsin
+            else:
+                panel.cover.switch(False)
         return True
     GLib.io_add_watch(s.fileno(), GLib.IO_IN, on_message)
     if first:

@@ -40,7 +40,22 @@ hl.bind(mod .. " + SHIFT + T",     hl.dsp.exec_cmd(shot .. " ocr"),    { descrip
 hl.bind(mod .. " + SHIFT + R",     hl.dsp.exec_cmd(shot .. " record"), { description = "Screen recording start/stop (KDE: Meta+Shift+R)" })
 
 -- ── Pencere ─────────────────────────────────────────────────────────────
-hl.bind(mod .. " + C",     hl.dsp.window.close(),      { description = "Close window" })
+-- Yüzen albüm kapağı pencere değil katmandır: fare onun üstündeyken Meta+C arkadaki pencereyi kapatmaz, kapağı çubuğa döndürür (iğneye yeniden basmak gibi).
+local function over_cover()
+    local w, c = hl.get_active_window(), hl.get_cursor_pos()
+    if not c or (w and w.fullscreen == 2) then return false end      -- tam ekran pencere kapağı örter
+    for _, l in ipairs(hl.get_layers({ namespace = "waybar-cover" })) do
+        if l.mapped and c.x >= l.x and c.x < l.x + l.w and c.y >= l.y and c.y < l.y + l.h then return true end
+    end
+    return false
+end
+hl.bind(mod .. " + C", function()
+    if over_cover() then
+        hl.dispatch(hl.dsp.exec_cmd("~/.config/waybar/panel.py cover-off"))
+    else
+        hl.dispatch(hl.dsp.window.close())
+    end
+end, { description = "Close window (over the floating cover: unpin it)" })
 hl.bind("ALT + F4",        hl.dsp.window.close(),      { description = "Close window" })
 hl.bind(mod .. " + SHIFT + Q", hl.dsp.exec_cmd("hyprctl kill"), { description = "Click a window to force-kill it" })
 hl.bind(mod .. " + F",     hl.dsp.window.fullscreen({ mode = "fullscreen" }), { description = "Fullscreen" })
