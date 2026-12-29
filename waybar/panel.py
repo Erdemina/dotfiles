@@ -1040,9 +1040,8 @@ class Power(Page):
         for key, text in self.PROFILES:
             self.buttons[key] = button(text, lambda k=key: self.set_profile(k), "fill")
             modes.pack_start(self.buttons[key], True, True, 0)
-        self.awake = button("󰅶  Keep the screen awake", self.toggle_awake, "fill")
         self.status.set_valign(Gtk.Align.CENTER)
-        self.add_all(row(self.level, self.status, spacing=14), self.facts, Gtk.Separator(), label("Power profile", "dim", "small"), modes, self.awake)
+        self.add_all(row(self.level, self.status, spacing=14), self.facts, Gtk.Separator(), label("Power profile", "dim", "small"), modes)
         self.update()
         self.every(2000, self.update)
 
@@ -1051,9 +1050,6 @@ class Power(Page):
             spawn("pkill", "-RTMIN+8", "-x", "waybar")
             self.update()
         self.later(lambda: output("powerprofilesctl", "set", key), done)
-
-    def toggle_awake(self):
-        self.later(lambda: output(os.path.expanduser("~/.config/waybar/scripts/caffeine.sh"), "toggle"), lambda _: self.update())
 
     def update(self):
         bat = next(iter(sorted(glob.glob("/sys/class/power_supply/BAT*"))), None)
@@ -1071,13 +1067,10 @@ class Power(Page):
             self.facts.set_text(" · ".join(x for x in ("%.1f W" % (power / 1e6) if power else "", "health %d%%" % min(health, 100) if health else "",
                                                        "%d cycles" % num("cycle_count") if num("cycle_count") else "") if x))
 
-        def show(result):
-            if isinstance(result, tuple):
-                for key, b in self.buttons.items():
-                    mark(b, "on", key == result[0])
-                mark(self.awake, "on", result[1])
-        self.later(lambda: (output("powerprofilesctl", "get").strip(),
-                            output("systemctl", "--user", "is-active", "caffeine-idle.service").strip() == "active"), show)
+        def show(current):
+            for key, b in self.buttons.items():
+                mark(b, "on", key == current)
+        self.later(lambda: output("powerprofilesctl", "get").strip(), show)
         return True
 
 
