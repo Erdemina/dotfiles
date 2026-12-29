@@ -48,7 +48,7 @@ PACKAGES=(
     # KDE apps reused inside Hyprland
     spectacle dolphin konsole polkit-kde-agent kde-cli-tools plasma-integration capitaine-cursors
     # fonts + python for waybar media module
-    ttf-jetbrains-mono-nerd otf-font-awesome noto-fonts noto-fonts-emoji python-gobject
+    ttf-jetbrains-mono-nerd otf-font-awesome noto-fonts noto-fonts-emoji python-gobject python-cairo gtk-layer-shell
 )
 if [ "$PKGS" = 1 ]; then
     c "Installing packages (sudo)"
