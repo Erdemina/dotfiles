@@ -62,6 +62,7 @@ import weather  # noqa: E402
 
 BG = (0x1e, 0x1e, 0x1e)            # style.css'teki balon rengi ile aynı olmalı
 PAD, RADIUS, FLARE, NECK = 16, 18, 8, 8
+WHOLE = ("levels", "system")       # balonun her bölümü aynı paneli açar: panel balonun tamamından uzar
 OPEN_MS, CLOSE_MS = 300, 180
 NOWHERE = cairo.Region(cairo.RectangleInt(0, 0, 1, 1))     # tıklama almaz; GTK boş bölgeyi "her yer" sayar
 CSS = """
@@ -1122,6 +1123,8 @@ class Panel(Gtk.Window):
             return
         bar = bars[0]
         self.pill = find_pill(mon, bar, cursor["x"])
+        if name in WHOLE:
+            self.pill = (*self.pill[4:], *self.pill[2:])
         moving = self.name_open is not None and self.monitor == mon["name"]
         if not moving:
             self.hide()
